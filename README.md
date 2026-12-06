@@ -78,3 +78,11 @@ kilitler, çift dokunma, kayıt, sekme gizleme/devam, döndürme, üretim derlem
 Bu ortamda **yapılamayanlar:** gerçek iPhone Safari (WebKit) ve gerçek Android cihaz testi, gerçek
 120 Hz ölçümü, ses çıkışının kulakla dinlenmesi, titreşimin hissedilmesi. Bunlar gerçek cihazda
 doğrulanmalıdır (`npm run dev` sonrası telefondan LAN adresiyle açılabilir).
+
+## Tek dosya (çift tıkla çalışan HTML)
+
+```bash
+npm run build:single   # → dist-single/MemoryGrid.html
+```
+
+Tüm JS, CSS ve ikon tek bir HTML dosyasına gömülür; sunucu gerekmez, dosyaya çift tıklamak yeterli.

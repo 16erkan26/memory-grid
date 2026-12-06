@@ -3,12 +3,13 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "MEMORY GRID — premium minimalist 2.5D memory game built on PixiJS 8",
+  "description": "MEMORY GRID \u2014 premium minimalist 2.5D memory game built on PixiJS 8",
   "scripts": {
     "dev": "vite --host",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "build:single": "tsc --noEmit && vite build --config vite.single.config.ts && node scripts/finalize-single.mjs"
   },
   "dependencies": {
     "gsap": "3.15.1",
@@ -16,6 +17,7 @@
   },
   "devDependencies": {
     "typescript": "7.0.2",
-    "vite": "8.4.1"
+    "vite": "8.4.1",
+    "vite-plugin-singlefile": "^2.3.4"
   }
 }
