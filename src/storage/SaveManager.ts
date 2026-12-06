@@ -1,4 +1,4 @@
-import type { RunSummary } from '../game/GameState';
+import { MAX_LIVES, type RunSummary, type SavedRun } from '../game/GameState';
 import type { Quality } from '../core/Renderer';
 
 export type Lang = 'tr' | 'en';
@@ -27,6 +27,8 @@ interface SaveData {
   version: 1;
   stats: Stats;
   settings: Settings;
+  /** Run in progress (continue from the menu), or null. */
+  run: SavedRun | null;
 }
 
 export interface RecordResult {
@@ -82,6 +84,42 @@ export class SaveManager {
     return this.data.settings;
   }
 
+  /** The unfinished run, if any. */
+  get run(): Readonly<SavedRun> | null {
+    return this.data.run;
+  }
+
+  saveRun(run: SavedRun): void {
+    this.data.run = { ...run };
+    this.persist();
+  }
+
+  clearRun(): void {
+    if (!this.data.run) return;
+    this.data.run = null;
+    this.persist();
+    this.emit();
+  }
+
+  private parseRun(v: unknown): SavedRun | null {
+    if (!v || typeof v !== 'object') return null;
+    const r = v as Partial<SavedRun>;
+    const level = num(r.level, 0);
+    const lives = num(r.lives, 0);
+    if (level < 1 || lives < 1 || lives > MAX_LIVES) return null;
+    return {
+      level: Math.floor(level),
+      lives: Math.floor(lives),
+      score: num(r.score),
+      correct: num(r.correct),
+      wrong: num(r.wrong),
+      streak: num(r.streak),
+      bestStreak: num(r.bestStreak),
+      levelsCleared: num(r.levelsCleared),
+      durationSec: num(r.durationSec),
+    };
+  }
+
   get storageAvailable(): boolean {
     return this.available;
   }
@@ -110,6 +148,7 @@ export class SaveManager {
     const st = (r.settings ?? {}) as Partial<Settings>;
     return {
       version: 1,
+      run: this.parseRun(r.run),
       stats: {
         bestScore: num(s.bestScore, ds.bestScore),
         highestLevel: num(s.highestLevel, ds.highestLevel),
@@ -167,6 +206,7 @@ export class SaveManager {
     s.wrongTotal += run.wrong;
     s.longestStreak = Math.max(s.longestStreak, run.bestStreak);
     s.playTimeSec += Math.max(0, Math.round(run.durationSec));
+    this.data.run = null;
     this.persist();
     this.emit();
     return result;

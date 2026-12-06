@@ -8,7 +8,7 @@ import { COLOR_ERROR, COLOR_SUCCESS, TileAnimations } from '../grid/TileAnimatio
 import { Lighting } from '../effects/Lighting';
 import { Particles } from '../effects/Particles';
 import { GameController } from '../game/GameController';
-import { Phase, type RunSummary } from '../game/GameState';
+import { Phase, type RunSummary, type SavedRun } from '../game/GameState';
 import { AudioManager } from '../audio/AudioManager';
 import { Haptics } from '../audio/Haptics';
 import { SaveManager, type Settings } from '../storage/SaveManager';
@@ -85,6 +85,7 @@ export class Game {
     // --- UI ------------------------------------------------------------------------
     this.menu = new MainMenu(this.grid, {
       play: () => this.play(),
+      continueRun: () => this.continueRun(),
       openStats: () => {
         this.audio.uiTap();
         this.stats.update(this.save.stats);
@@ -129,6 +130,7 @@ export class Game {
     );
     applyI18n(document);
     this.menu.setStats(this.save.stats);
+    this.menu.setRun(this.save.run);
     this.devOverlay.setVisible(this.save.settings.showFps);
 
     // --- Layout & lifecycle -------------------------------------------------
@@ -255,8 +257,16 @@ export class Game {
   // Flow
   // ----------------------------------------------------------------------------------
 
-  private play(): void {
+  /** Continue the saved run from the level it reached, with its remaining lives. */
+  private continueRun(): void {
+    const run = this.save.run;
+    if (!run) return this.play();
+    this.play({ ...run });
+  }
+
+  private play(resume: SavedRun | null = null): void {
     if (this.screen !== 'menu') return;
+    if (!resume) this.save.clearRun();
     this.audio.uiTap();
     this.haptics.tap();
     this.stats.sheet.hide();
@@ -265,12 +275,18 @@ export class Game {
     this.grid.resetAll();
     this.screen = 'game';
     this.hud.reset();
+    if (resume) {
+      this.hud.setLevel(resume.level);
+      this.hud.setLives(resume.lives);
+      this.hud.setScoreInstant(resume.score);
+      this.hud.setStreak(resume.streak);
+    }
     this.hud.enter();
     this.easeCamera(0, 0);
     this.moveGridTo(this.hud.slot);
     this.lighting.setEnergy(0.55);
     this.audio.gameStart();
-    this.controller.start(TRANSITION + 0.2);
+    this.controller.start(TRANSITION + 0.2, resume);
   }
 
   private replay(): void {
@@ -295,6 +311,7 @@ export class Game {
     this.screen = 'menu';
     this.moveGridTo(this.menu.slot);
     this.menu.setStats(this.save.stats);
+    this.menu.setRun(this.save.run);
     this.menu.enter();
     this.grid.setInput(true);
     this.lighting.setEnergy(1);
@@ -358,10 +375,16 @@ export class Game {
             break;
         }
       },
-      onRoundStart: (cfg: { count: number }, s: { level: number }) => {
+      onRoundStart: (cfg: { count: number }, s: { level: number; lives: number }) => {
         this.hud.setLevel(s.level);
+        this.hud.setLives(s.lives);
         this.hud.setDots(cfg.count, 0);
       },
+      onRetry: (s: { lives: number; sequenceLength: number }) => {
+        this.hud.setStatus(s.lives === 1 ? 'lastLife' : 'tryAgain', s.lives === 1 ? 'bad' : 'neutral');
+        this.hud.setDots(s.sequenceLength, 0);
+      },
+      onCheckpoint: (run: SavedRun) => this.save.saveRun(run),
       onShowTile: (tile: number) => this.audio.tileOpen(tile),
       onHideTile: (tile: number) => this.audio.tileClose(tile),
       onCorrect: (tile: number, pts: number, s: { score: number; progress: number; sequenceLength: number; streak: number }) => {
@@ -374,7 +397,8 @@ export class Game {
         this.hud.setDots(s.sequenceLength, s.progress);
         this.hud.setStreak(s.streak);
       },
-      onWrong: (_tile: number, _expected: number, s: { progress: number; sequenceLength: number; streak: number }) => {
+      onWrong: (_tile: number, _expected: number, s: { progress: number; sequenceLength: number; streak: number; lives: number }) => {
+        this.hud.setLives(s.lives, true);
         this.audio.wrong();
         this.haptics.wrong();
         this.lighting.flash(COLOR_ERROR, 1, 1.1);
@@ -393,6 +417,7 @@ export class Game {
       onGameOver: (run: RunSummary) => {
         const rec = this.save.recordRun(run);
         this.menu.setStats(this.save.stats);
+        this.menu.setRun(this.save.run);
         this.screen = 'result';
         this.result.show(run, rec, this.save.stats);
       },
@@ -424,6 +449,7 @@ export class Game {
       applyI18n(document);
       this.hud.refreshLang();
       this.menu.setStats(this.save.stats);
+      this.menu.setRun(this.save.run);
       this.stats.update(this.save.stats);
     }
     this.settings.sync(this.save.settings);

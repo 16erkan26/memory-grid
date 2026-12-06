@@ -3,11 +3,14 @@ import type { GridManager } from '../grid/GridManager';
 import { GRID_COLS, GRID_SIZE } from '../grid/GridManager';
 import { TileAnimations } from '../grid/TileAnimations';
 import type { Stats } from '../storage/SaveManager';
+import type { SavedRun } from '../game/GameState';
+import { MAX_LIVES } from '../game/GameState';
 import { h, icon, onPress } from './dom';
-import { formatNumber } from './i18n';
+import { formatNumber, t } from './i18n';
 
 export interface MenuActions {
   play(): void;
+  continueRun(): void;
   openStats(): void;
   openSettings(): void;
 }
@@ -21,6 +24,9 @@ export class MainMenu {
   readonly slot: HTMLElement;
   private readonly bestEl: HTMLElement;
   private readonly lastEl: HTMLElement;
+  private readonly playBtn: HTMLButtonElement;
+  private readonly continueBtn: HTMLButtonElement;
+  private readonly continueInfo: HTMLElement;
   private showcase: gsap.core.Timeline | null = null;
   private patternIndex = 0;
   private cameraT = 0;
@@ -32,6 +38,14 @@ export class MainMenu {
     this.lastEl = h('span', { class: 'record-value' }, '—');
     const mark = h('span', { class: 'logo-mark', 'aria-hidden': 'true' }, h('i'), h('i'), h('i'), h('i'));
     const playBtn = h('button', { class: 'btn btn-primary btn-play', type: 'button' }, h('span', { 'data-i18n': 'play' }));
+    this.playBtn = playBtn;
+    this.continueInfo = h('small', { class: 'continue-info' });
+    this.continueBtn = h(
+      'button',
+      { class: 'btn btn-primary btn-play btn-continue', type: 'button', hidden: true },
+      h('span', { 'data-i18n': 'continueRun' }),
+      this.continueInfo,
+    );
     const statsBtn = h('button', { class: 'foot-btn', type: 'button' }, icon('stats'), h('span', { 'data-i18n': 'stats' }));
     const settingsBtn = h('button', { class: 'foot-btn', type: 'button' }, icon('settings'), h('span', { 'data-i18n': 'settings' }));
     this.slot = h('div', { class: 'grid-slot', 'data-slot': 'menu' });
@@ -52,13 +66,32 @@ export class MainMenu {
         ),
       ),
       this.slot,
-      h('div', { class: 'menu-actions' }, playBtn),
+      h('div', { class: 'menu-actions' }, this.continueBtn, playBtn),
       h('nav', { class: 'menu-foot' }, statsBtn, settingsBtn),
     );
 
     onPress(playBtn, () => actions.play());
+    onPress(this.continueBtn, () => actions.continueRun());
     onPress(statsBtn, () => actions.openStats());
     onPress(settingsBtn, () => actions.openSettings());
+  }
+
+  /**
+   * With an unfinished run, CONTINUE becomes the main action and PLAY turns into a quieter
+   * NEW GAME button underneath it.
+   */
+  setRun(run: Readonly<SavedRun> | null): void {
+    const has = run !== null;
+    this.continueBtn.hidden = !has;
+    this.playBtn.classList.toggle('btn-primary', !has);
+    this.playBtn.classList.toggle('btn-secondary', has);
+    this.playBtn.classList.toggle('btn-new', has);
+    (this.playBtn.firstChild as HTMLElement).dataset.i18n = has ? 'newGame' : 'play';
+    (this.playBtn.firstChild as HTMLElement).textContent = t(has ? 'newGame' : 'play');
+    if (run) {
+      const pips = '●'.repeat(run.lives) + '○'.repeat(Math.max(0, MAX_LIVES - run.lives));
+      this.continueInfo.textContent = `${t('level')} ${run.level}  ·  ${pips}`;
+    }
   }
 
   setStats(s: Readonly<Stats>): void {

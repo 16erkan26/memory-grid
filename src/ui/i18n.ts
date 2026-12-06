@@ -3,6 +3,11 @@ import type { Lang } from '../storage/SaveManager';
 const dict = {
   tr: {
     play: 'OYNA',
+    continueRun: 'DEVAM ET',
+    newGame: 'YENİ OYUN',
+    lives: 'Hak',
+    tryAgain: 'Tekrar dene',
+    lastLife: 'Son hak',
     best: 'En İyi',
     lastLevel: 'Son Seviye',
     stats: 'İstatistikler',
@@ -59,6 +64,11 @@ const dict = {
   },
   en: {
     play: 'PLAY',
+    continueRun: 'CONTINUE',
+    newGame: 'NEW GAME',
+    lives: 'Lives',
+    tryAgain: 'Try again',
+    lastLife: 'Last life',
     best: 'Best',
     lastLevel: 'Last Level',
     stats: 'Statistics',

@@ -1,7 +1,7 @@
 import { gsap } from 'gsap';
 import type { GridManager } from '../grid/GridManager';
 import { TileAnimations } from '../grid/TileAnimations';
-import { createSession, Phase, type RunSummary, type Session } from './GameState';
+import { createSession, MAX_LIVES, Phase, type RunSummary, type SavedRun, type Session } from './GameState';
 import { LevelManager, type LevelConfig } from './LevelManager';
 import { ScoreManager } from './ScoreManager';
 import { SequenceEngine } from './SequenceEngine';
@@ -13,7 +13,12 @@ export interface ControllerHooks {
   onShowTile(tile: number, step: number, cfg: LevelConfig): void;
   onHideTile(tile: number, step: number): void;
   onCorrect(tile: number, points: number, s: Session): void;
+  /** A mistake. `s.lives` is already decremented; when it is > 0 the level will be replayed. */
   onWrong(tile: number, expected: number, s: Session): void;
+  /** The same level is about to be replayed after a lost life. */
+  onRetry(s: Session): void;
+  /** Safe point to persist the run (start of every round and right after a lost life). */
+  onCheckpoint(run: SavedRun): void;
   onLevelComplete(bonus: number, s: Session): void;
   onGameOver(summary: RunSummary): void;
 }
@@ -77,15 +82,42 @@ export class GameController {
     this.pending = [];
   }
 
-  /** Begin a fresh run. */
-  start(introDelay = 0.6): void {
+  /** Begin a fresh run, or continue a saved one from the level it reached. */
+  start(introDelay = 0.6, resume: SavedRun | null = null): void {
     this.abort();
     Object.assign(this.session, createSession());
     this.engine.resetHistory();
     this.levelsCleared = 0;
     this.startedAt = this.clock();
+    if (resume) {
+      const s = this.session;
+      s.level = Math.max(1, Math.floor(resume.level));
+      s.lives = Math.min(MAX_LIVES, Math.max(1, Math.floor(resume.lives)));
+      s.score = resume.score;
+      s.correct = resume.correct;
+      s.wrong = resume.wrong;
+      s.streak = resume.streak;
+      s.bestStreak = resume.bestStreak;
+      this.levelsCleared = resume.levelsCleared;
+      this.startedAt = this.clock() - resume.durationSec;
+    }
     this.setPhase(Phase.Intro);
     this.later(introDelay, () => this.beginRound());
+  }
+
+  private snapshot(): SavedRun {
+    const s = this.session;
+    return {
+      level: s.level,
+      lives: s.lives,
+      score: s.score,
+      correct: s.correct,
+      wrong: s.wrong,
+      streak: s.streak,
+      bestStreak: s.bestStreak,
+      levelsCleared: this.levelsCleared,
+      durationSec: Math.max(0, this.clock() - this.startedAt),
+    };
   }
 
   /** Stop everything immediately (leaving to the menu). Safe to call at any time. */
@@ -97,10 +129,12 @@ export class GameController {
     this.setPhase(Phase.Idle);
   }
 
-  private beginRound(): void {
+  /** Start a round. With `replay` the same sequence is shown again (retry after a lost life). */
+  private beginRound(replay = false): void {
     const s = this.session;
     this.cfg = LevelManager.config(s.level);
-    this.sequence = this.engine.generate(this.cfg.count);
+    if (!replay || this.sequence.length === 0) this.sequence = this.engine.generate(this.cfg.count);
+    this.hooks.onCheckpoint(this.snapshot());
     s.sequenceLength = this.sequence.length;
     s.progress = 0;
     this.lastTapTile = -1;
@@ -144,6 +178,7 @@ export class GameController {
     }
 
     ScoreManager.wrong(s);
+    s.lives = Math.max(0, s.lives - 1);
     this.setPhase(Phase.Failed);
     this.grid.tiles[tile].setNumber(null);
     TileAnimations.error(this.grid.tiles[tile]);
@@ -155,7 +190,20 @@ export class GameController {
       t.s.tintMix = 0;
     });
     this.hooks.onWrong(tile, expected, s);
-    this.later(1.35, () => this.finish());
+    if (s.lives > 0) {
+      // Persist the lost life immediately, so closing the page cannot undo it.
+      this.hooks.onCheckpoint(this.snapshot());
+      this.later(1.6, () => this.retryRound());
+    } else {
+      this.later(1.35, () => this.finish());
+    }
+  }
+
+  /** Same level, same sequence, one life fewer. */
+  private retryRound(): void {
+    for (const t of this.grid.tiles) TileAnimations.close(t, 0.35);
+    this.hooks.onRetry(this.session);
+    this.later(0.9, () => this.beginRound(true));
   }
 
   private completeLevel(): void {

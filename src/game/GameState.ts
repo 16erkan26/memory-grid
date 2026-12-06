@@ -9,9 +9,14 @@ export const Phase = {
 } as const;
 export type Phase = (typeof Phase)[keyof typeof Phase];
 
+/** Lives per run. A mistake costs one life and replays the level; at 0 the run ends. */
+export const MAX_LIVES = 3;
+
 /** Mutable statistics of the current run. */
 export interface Session {
   level: number;
+  /** Remaining lives (MAX_LIVES at the start of a run). */
+  lives: number;
   score: number;
   correct: number;
   wrong: number;
@@ -26,6 +31,7 @@ export interface Session {
 export function createSession(): Session {
   return {
     level: 1,
+    lives: MAX_LIVES,
     score: 0,
     correct: 0,
     wrong: 0,
@@ -46,5 +52,18 @@ export interface RunSummary {
   correct: number;
   wrong: number;
   bestStreak: number;
+  durationSec: number;
+}
+
+/** A run in progress, saved at every checkpoint so it can be continued later. */
+export interface SavedRun {
+  level: number;
+  lives: number;
+  score: number;
+  correct: number;
+  wrong: number;
+  streak: number;
+  bestStreak: number;
+  levelsCleared: number;
   durationSec: number;
 }
