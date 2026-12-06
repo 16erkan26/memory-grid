@@ -48,7 +48,6 @@ export class GameController {
     clock: () => number,
   ) {
     this.clock = clock;
-    grid.onTileTap = (i) => this.handleTap(i);
   }
 
   get currentPhase(): Phase {
@@ -122,7 +121,8 @@ export class GameController {
     });
   }
 
-  private handleTap(tile: number): void {
+  /** Feed a tile tap from the grid. */
+  handleTap(tile: number): void {
     // Hard guards: only during input, and never twice for one accidental double tap.
     if (this.phase !== Phase.Input) return;
     const now = performance.now();

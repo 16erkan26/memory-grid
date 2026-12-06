@@ -89,6 +89,7 @@ export class GameLoop {
   private lastNow = 0;
   private running = false;
   private analyseTimer = 0;
+  private clockPaused = false;
   /** Game clock in seconds (seeded from GSAP's ticker so existing tweens stay valid). */
   time: number;
 
@@ -117,6 +118,18 @@ export class GameLoop {
     return this.running;
   }
 
+  /**
+   * Freeze the game clock while still rendering (pause menu). GSAP tweens, sequence
+   * playback and delayed calls all stand still until it is released.
+   */
+  setClockPaused(paused: boolean): void {
+    this.clockPaused = paused;
+  }
+
+  get isClockPaused(): boolean {
+    return this.clockPaused;
+  }
+
   private frame = (now: number): void => {
     if (!this.running) return;
     this.rafId = requestAnimationFrame(this.frame);
@@ -125,14 +138,14 @@ export class GameLoop {
     this.lastNow = now;
     this.perf.push(rawMs);
 
-    const dt = Math.min(Math.max(rawMs, 0) / 1000, MAX_DT);
+    const dt = this.clockPaused ? 0 : Math.min(Math.max(rawMs, 0) / 1000, MAX_DT);
     this.time += dt;
-    gsap.updateRoot(this.time);
+    if (dt > 0) gsap.updateRoot(this.time);
 
     const cbs = this.callbacks;
     for (let i = 0; i < cbs.length; i++) cbs[i](dt, this.time);
 
-    this.analyseTimer += dt;
+    this.analyseTimer += Math.min(rawMs, 250) / 1000;
     if (this.analyseTimer > 0.5) {
       this.analyseTimer = 0;
       this.perf.analyse();
