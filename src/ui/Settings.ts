@@ -17,6 +17,7 @@ export interface DevInfo {
   resolution: number;
   backend: string;
   gpu: string;
+  audio: string;
 }
 
 export interface SettingsActions {
@@ -97,6 +98,7 @@ export class SettingsPanel {
       ['res', 'resolution'],
       ['backend', 'renderer'],
       ['gpu', 'gpu'],
+      ['audio', 'audioState'],
     ];
     const devList = h('dl', { class: 'dev-list' });
     for (const [id, key] of devRows) {
@@ -180,5 +182,6 @@ export class SettingsPanel {
     set('res', `${d.pixelWidth}×${d.pixelHeight} @${d.resolution.toFixed(2)}x`);
     set('backend', d.backend);
     set('gpu', d.gpu);
+    set('audio', d.audio);
   }
 }

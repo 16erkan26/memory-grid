@@ -21,19 +21,30 @@ export class AudioManager {
   private enabled = true;
   private unlocked = false;
 
+  /**
+   * Silent looping <audio> element. On iOS, playing real media switches the audio session
+   * to "playback", so Web Audio is heard even when the ringer/silent switch is on.
+   */
+  private mediaKeepAlive: HTMLAudioElement | null = null;
+  private suspendedByPage = false;
+
   constructor(enabled: boolean) {
     this.enabled = enabled;
-    const unlock = (): void => {
-      this.unlock();
-      if (this.unlocked) {
-        window.removeEventListener('pointerdown', unlock, true);
-        window.removeEventListener('touchend', unlock, true);
-        window.removeEventListener('keydown', unlock, true);
-      }
-    };
-    window.addEventListener('pointerdown', unlock, true);
-    window.addEventListener('touchend', unlock, true);
-    window.addEventListener('keydown', unlock, true);
+    // Only some events count as a user activation that may start audio. On touch screens
+    // `pointerdown`/`touchstart` do NOT qualify, `touchend`/`pointerup`/`click` do. We listen to
+    // all of them and keep listening (it is cheap and idempotent), so audio also recovers
+    // after iOS interrupts it (phone call, Siri, another app taking the audio session).
+    const unlock = (): void => this.unlock();
+    for (const type of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) {
+      window.addEventListener(type, unlock, { capture: true, passive: true });
+    }
+    // Safari 17+: declare this page as media playback (ignores the silent switch).
+    try {
+      const nav = navigator as unknown as { audioSession?: { type: string } };
+      if (nav.audioSession) nav.audioSession.type = 'playback';
+    } catch {
+      /* not supported */
+    }
   }
 
   setEnabled(on: boolean): void {
@@ -41,38 +52,78 @@ export class AudioManager {
     if (this.master && this.ctx) {
       const t = this.ctx.currentTime;
       this.master.gain.cancelScheduledValues(t);
-      this.master.gain.setTargetAtTime(on ? 0.9 : 0, t, 0.02);
+      this.master.gain.setTargetAtTime(on ? 1 : 0, t, 0.02);
     }
+    if (on) this.unlock();
+    else this.mediaKeepAlive?.pause();
   }
 
   get isEnabled(): boolean {
     return this.enabled;
   }
 
-  /** Must run inside a user gesture at least once (iOS). */
+  /** Current context state, for diagnostics ("running" means sound can be heard). */
+  get state(): string {
+    return this.ctx ? this.ctx.state : 'none';
+  }
+
+  /** Called on every qualifying user gesture until audio is running. */
   unlock(): void {
+    if (this.suspendedByPage) return;
     try {
       if (!this.ctx) this.build();
-      if (!this.ctx) return;
-      if (this.ctx.state !== 'running') void this.ctx.resume();
-      // A one-sample silent buffer fully unlocks older iOS versions.
-      const b = this.ctx.createBuffer(1, 1, this.ctx.sampleRate);
-      const src = this.ctx.createBufferSource();
-      src.buffer = b;
-      src.connect(this.ctx.destination);
-      src.start(0);
-      this.unlocked = true;
+      const ctx = this.ctx;
+      if (!ctx) return;
+      if (ctx.state !== 'running') {
+        ctx.resume().then(
+          () => {
+            this.unlocked = ctx.state === 'running';
+          },
+          () => {
+            /* not a valid gesture yet; the next one will retry */
+          },
+        );
+        // A one-sample silent buffer fully unlocks older iOS versions.
+        const b = ctx.createBuffer(1, 1, ctx.sampleRate);
+        const src = ctx.createBufferSource();
+        src.buffer = b;
+        src.connect(ctx.destination);
+        src.start(0);
+      } else {
+        this.unlocked = true;
+      }
+      if (this.enabled) this.startKeepAlive();
     } catch {
       /* Audio unsupported: stay silent. */
     }
   }
 
+  private startKeepAlive(): void {
+    if (!isIOS()) return;
+    if (!this.mediaKeepAlive) {
+      const a = document.createElement('audio');
+      a.src = silentWavDataUri();
+      a.loop = true;
+      a.preload = 'auto';
+      a.setAttribute('playsinline', '');
+      a.setAttribute('x-webkit-airplay', 'deny');
+      a.volume = 0.0001;
+      this.mediaKeepAlive = a;
+    }
+    if (this.mediaKeepAlive.paused) this.mediaKeepAlive.play().catch(() => undefined);
+  }
+
   suspend(): void {
+    this.suspendedByPage = true;
+    this.mediaKeepAlive?.pause();
     if (this.ctx && this.ctx.state === 'running') void this.ctx.suspend();
   }
 
   resume(): void {
-    if (this.ctx && this.ctx.state === 'suspended' && this.unlocked) void this.ctx.resume();
+    this.suspendedByPage = false;
+    if (!this.ctx || !this.unlocked) return;
+    if (this.ctx.state !== 'running') void this.ctx.resume().catch(() => undefined);
+    if (this.enabled) this.startKeepAlive();
   }
 
   private build(): void {
@@ -91,7 +142,7 @@ export class AudioManager {
     comp.connect(ctx.destination);
 
     this.master = ctx.createGain();
-    this.master.gain.value = this.enabled ? 0.9 : 0;
+    this.master.gain.value = this.enabled ? 1 : 0;
     this.master.connect(comp);
 
     this.bus = ctx.createGain();
@@ -128,7 +179,12 @@ export class AudioManager {
   }
 
   private ready(): Ctx | null {
-    if (!this.enabled || !this.ctx || !this.bus || this.ctx.state !== 'running') return null;
+    if (!this.enabled || !this.ctx || !this.bus) return null;
+    if (this.ctx.state !== 'running') {
+      // e.g. iOS "interrupted" after a call: try to recover, skip this one sound.
+      if (this.unlocked && !this.suspendedByPage) void this.ctx.resume().catch(() => undefined);
+      return null;
+    }
     return this.ctx;
   }
 
@@ -189,7 +245,7 @@ export class AudioManager {
     if (!ctx) return;
     const t = ctx.currentTime + 0.001;
     const f = mtof(TILE_MIDI[tile % TILE_MIDI.length]);
-    this.bell(f, t, 0.2, 0.9, [
+    this.bell(f, t, 0.3, 0.9, [
       [1, 1],
       [2, 0.22],
       [3.01, 0.07],
@@ -212,7 +268,7 @@ export class AudioManager {
     if (!ctx) return;
     const t = ctx.currentTime + 0.001;
     const f = mtof(TILE_MIDI[tile % TILE_MIDI.length]);
-    this.bell(f, t, 0.17, 0.7, [
+    this.bell(f, t, 0.26, 0.7, [
       [1, 1],
       [2, 0.25],
       [3.01, 0.06],
@@ -302,4 +358,39 @@ export class AudioManager {
     this.noiseHit(t, 0.05, 0.035, 2600, 1.4);
     this.bell(1320, t, 0.025, 0.08, [[1, 1]], 0);
   }
+}
+
+function isIOS(): boolean {
+  const ua = navigator.userAgent;
+  return /iPad|iPhone|iPod/.test(ua) || (ua.includes('Macintosh') && navigator.maxTouchPoints > 1);
+}
+
+let silentUri = '';
+/** 0.5 s of silent 8 kHz mono 8-bit PCM WAV as a data URI (generated, no asset file). */
+function silentWavDataUri(): string {
+  if (silentUri) return silentUri;
+  const samples = 4000;
+  const buf = new Uint8Array(44 + samples);
+  const dv = new DataView(buf.buffer);
+  const str = (o: number, t: string): void => {
+    for (let i = 0; i < t.length; i++) buf[o + i] = t.charCodeAt(i);
+  };
+  str(0, 'RIFF');
+  dv.setUint32(4, 36 + samples, true);
+  str(8, 'WAVE');
+  str(12, 'fmt ');
+  dv.setUint32(16, 16, true);
+  dv.setUint16(20, 1, true); // PCM
+  dv.setUint16(22, 1, true); // mono
+  dv.setUint32(24, 8000, true);
+  dv.setUint32(28, 8000, true);
+  dv.setUint16(32, 1, true);
+  dv.setUint16(34, 8, true);
+  str(36, 'data');
+  dv.setUint32(40, samples, true);
+  buf.fill(128, 44); // 8-bit silence
+  let bin = '';
+  for (let i = 0; i < buf.length; i++) bin += String.fromCharCode(buf[i]);
+  silentUri = `data:audio/wav;base64,${btoa(bin)}`;
+  return silentUri;
 }

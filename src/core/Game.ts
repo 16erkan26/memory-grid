@@ -445,6 +445,7 @@ export class Game {
       resolution: r.resolution,
       backend: r.backendName,
       gpu: r.gpuName,
+      audio: this.audio.isEnabled ? this.audio.state : 'off',
     };
   }
 
