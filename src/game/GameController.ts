@@ -110,6 +110,7 @@ export class GameController {
     const cfg = this.cfg;
     this.engine.play(this.sequence, cfg.show, cfg.gap, {
       onOpen: (tile, step) => {
+        this.grid.tiles[tile].setNumber(step + 1);
         TileAnimations.open(this.grid.tiles[tile], Math.min(0.3, cfg.show * 0.6));
         this.hooks.onShowTile(tile, step, cfg);
       },
@@ -135,6 +136,7 @@ export class GameController {
     if (tile === expected) {
       s.progress++;
       const pts = ScoreManager.correct(s);
+      this.grid.tiles[tile].setNumber(s.progress);
       TileAnimations.success(this.grid.tiles[tile]);
       this.hooks.onCorrect(tile, pts, s);
       if (s.progress >= this.sequence.length) this.completeLevel();
@@ -143,10 +145,12 @@ export class GameController {
 
     ScoreManager.wrong(s);
     this.setPhase(Phase.Failed);
+    this.grid.tiles[tile].setNumber(null);
     TileAnimations.error(this.grid.tiles[tile]);
     // Gently reveal where the player should have tapped.
     this.later(0.35, () => {
       const t = this.grid.tiles[expected];
+      t.setNumber(s.progress + 1);
       TileAnimations.open(t, 0.3);
       t.s.tintMix = 0;
     });

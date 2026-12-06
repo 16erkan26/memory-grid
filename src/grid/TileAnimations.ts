@@ -46,6 +46,7 @@ export const TileAnimations = {
   /** Instant reset with no animation (used when leaving a screen). */
   reset(tile: Tile): void {
     this.kill(tile);
+    tile.setNumber(null);
     Object.assign(tile.s, {
       lift: 0,
       light: 0,

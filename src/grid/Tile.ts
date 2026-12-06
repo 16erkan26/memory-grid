@@ -1,4 +1,4 @@
-import { Container, Rectangle, Sprite } from 'pixi.js';
+import { Container, Rectangle, Sprite, Text } from 'pixi.js';
 import type { TileTextures } from '../core/AssetManager';
 
 /** Number of stacked slices that form the tile's extruded side. */
@@ -77,6 +77,17 @@ export class Tile {
   private readonly face = new Sprite();
   private readonly sheen = new Sprite();
   private readonly lit = new Sprite();
+  /** Order number shown on the lit face (1 = first tile of the sequence). */
+  private readonly numberText = new Text({
+    text: '',
+    style: {
+      fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', 'Segoe UI', Roboto, sans-serif",
+      fontWeight: '600',
+      fontSize: 32,
+      fill: 0x1d2027,
+      align: 'center',
+    },
+  });
   private readonly glowTop = new Container();
   private readonly coreSprite = new Sprite();
   private readonly rimSprite = new Sprite();
@@ -98,7 +109,9 @@ export class Tile {
       this.slices.push(sl);
       this.body.addChild(sl);
     }
-    this.top.addChild(this.face, this.sheen, this.lit);
+    this.numberText.anchor.set(0.5);
+    this.numberText.visible = false;
+    this.top.addChild(this.face, this.sheen, this.lit, this.numberText);
     this.body.addChild(this.top);
     this.glowTop.addChild(this.coreSprite, this.rimSprite);
 
@@ -118,8 +131,18 @@ export class Tile {
     this.dirty = true;
   };
 
+  /** Show an order number on the tile's lit face, or clear it with null. */
+  setNumber(n: number | null): void {
+    const txt = n === null ? '' : String(n);
+    if (this.numberText.text !== txt) this.numberText.text = txt;
+    this.dirty = true;
+  }
+
   applyTextures(tex: TileTextures, cell: number, gap: number): void {
     this.cell = cell;
+    // Rasterise the digits at the same density as the tile textures so they stay crisp.
+    this.numberText.style.fontSize = Math.round(cell * 0.4);
+    this.numberText.resolution = (tex.face.source.resolution || 1) * 1.25;
     this.shadow.texture = tex.shadow;
     this.halo.texture = tex.halo;
     for (const sl of this.slices) sl.texture = tex.side;
@@ -184,6 +207,13 @@ export class Tile {
     this.halo.alpha = s.glow * 0.42;
 
     this.lit.alpha = s.light;
+    // The number only exists on the lit side: it fades and grows in with the light.
+    const hasNumber = this.numberText.text !== '' && s.light > 0.02;
+    this.numberText.visible = hasNumber;
+    if (hasNumber) {
+      this.numberText.alpha = Math.min(1, s.light * 1.15);
+      this.numberText.scale.set(0.82 + 0.18 * s.light);
+    }
     this.sheen.alpha = 1 - s.light * 0.55;
     this.coreSprite.alpha = s.core * 0.45;
     this.coreSprite.scale.set(0.35 + s.core * 0.65);
