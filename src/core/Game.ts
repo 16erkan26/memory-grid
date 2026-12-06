@@ -26,6 +26,8 @@ type ScreenId = 'menu' | 'game' | 'result';
 
 /** Duration of the board's glide between the menu and the game layout. */
 const TRANSITION = 0.75;
+/** Redraw interval while the scene is static (≈30 Hz). */
+const IDLE_RENDER_MS = 33;
 
 /**
  * Root object. Owns every subsystem and the screen flow:
@@ -58,6 +60,9 @@ export class Game {
   private lowFpsSeconds = 0;
   private perfTimer = 0;
   private transitionUntil = 0;
+  private lastRender = 0;
+  /** Frames that must render at full rate regardless of scene activity (after resize etc.). */
+  private forceRenderFrames = 2;
 
   async start(host: HTMLElement, ui: HTMLElement): Promise<void> {
     this.host = host;
@@ -147,9 +152,21 @@ export class Game {
     this.menu.update(dt);
     if (this.screen !== 'menu') this.grid.setCamera(this.camera.x, this.camera.y);
     this.lighting.update(time);
-    this.grid.update();
+    const gridChanged = this.grid.update();
+    const particles = this.particles.activeCount > 0;
     this.particles.update(dt);
-    this.renderer.render();
+
+    // Render-on-demand: when nothing but the slow ambient drift changes (e.g. the player
+    // is thinking), redraw at ~30 Hz instead of the full refresh rate. Any tap, tween,
+    // particle or transition switches straight back to full-rate rendering.
+    const now = performance.now();
+    const active = gridChanged || particles || this.lighting.isAnimating || this.forceRenderFrames > 0;
+    if (this.forceRenderFrames > 0) this.forceRenderFrames--;
+    if (active || now - this.lastRender >= IDLE_RENDER_MS) {
+      this.lastRender = now;
+      this.renderer.render();
+      this.loop.perf.countRender(now);
+    }
     this.autoQuality();
   }
 
@@ -213,6 +230,7 @@ export class Game {
     const active = this.slotRect(this.activeSlot());
     this.grid.place(active);
     this.focusLight(active);
+    this.forceRenderFrames = 2;
   }
 
   private focusLight(r: Rect): void {
@@ -421,6 +439,7 @@ export class Game {
       averageMs: p.averageMs,
       worstMs: p.worstMs,
       refreshHz: p.refreshHz,
+      rendersPerSec: p.rendersPerSec,
       pixelWidth: Math.round(r.width * r.resolution),
       pixelHeight: Math.round(r.height * r.resolution),
       resolution: r.resolution,

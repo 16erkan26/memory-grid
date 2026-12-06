@@ -32,6 +32,19 @@ export class PerfMonitor {
   worstMs = 0;
   /** Estimated display refresh rate (rounded to common refresh rates). */
   refreshHz = 60;
+  /** Frames actually rendered per second (lower than FPS while the scene is static). */
+  rendersPerSec = 0;
+  private renderCount = 0;
+  private renderWindowStart = 0;
+
+  countRender(now: number): void {
+    this.renderCount++;
+    if (now - this.renderWindowStart >= 1000) {
+      this.rendersPerSec = (this.renderCount * 1000) / (now - this.renderWindowStart);
+      this.renderCount = 0;
+      this.renderWindowStart = now;
+    }
+  }
 
   push(ms: number): void {
     // Ignore absurd spikes (tab switch, debugger) so they don't poison the average.

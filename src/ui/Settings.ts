@@ -11,6 +11,7 @@ export interface DevInfo {
   averageMs: number;
   worstMs: number;
   refreshHz: number;
+  rendersPerSec: number;
   pixelWidth: number;
   pixelHeight: number;
   resolution: number;
@@ -92,6 +93,7 @@ export class SettingsPanel {
       ['ft', 'frameTime'],
       ['worst', 'worstFrame'],
       ['hz', 'refresh'],
+      ['rps', 'rendersPerSec'],
       ['res', 'resolution'],
       ['backend', 'renderer'],
       ['gpu', 'gpu'],
@@ -174,6 +176,7 @@ export class SettingsPanel {
     set('ft', `${d.averageMs.toFixed(2)} ms`);
     set('worst', `${d.worstMs.toFixed(1)} ms`);
     set('hz', `${d.refreshHz} Hz`);
+    set('rps', d.rendersPerSec.toFixed(0));
     set('res', `${d.pixelWidth}×${d.pixelHeight} @${d.resolution.toFixed(2)}x`);
     set('backend', d.backend);
     set('gpu', d.gpu);

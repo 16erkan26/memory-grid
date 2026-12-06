@@ -99,12 +99,12 @@ export class MainMenu {
     if (!this.active) return;
     const groups = this.pattern(this.patternIndex++);
     const single = groups.every((g) => g.length === 1);
-    const step = single ? 0.42 : 0.12;
+    const step = single ? 0.42 : 0.16;
     const tl = gsap.timeline({ onComplete: () => this.runShowcase() });
     groups.forEach((g, gi) => {
       for (const k of g) {
         tl.add(() => {
-          TileAnimations.shimmer(this.grid.tiles[k], 0, single ? 0.85 : 0.55);
+          TileAnimations.shimmer(this.grid.tiles[k], 0, single ? 0.8 : 0.4, single ? 1 : 0.7);
         }, gi * step);
       }
     });

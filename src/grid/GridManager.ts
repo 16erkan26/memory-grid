@@ -133,8 +133,14 @@ export class GridManager {
     this.root.scale.set(this.placement.size / this.extent);
   }
 
-  /** Per-frame: push dirty tile state into sprites. */
-  update(): void {
+  /** True while the board glides between layouts. */
+  get isMoving(): boolean {
+    return this.placementTween !== null && this.placementTween.isActive();
+  }
+
+  /** Per-frame: push dirty tile state into sprites. Returns true if anything visible changed. */
+  update(): boolean {
+    let changed = this.cameraDirty;
     if (this.cameraDirty) {
       this.cameraDirty = false;
       const half = this.extent / 2;
@@ -144,7 +150,14 @@ export class GridManager {
         t.dirty = true;
       }
     }
-    for (let i = 0; i < this.tiles.length; i++) this.tiles[i].update();
+    for (let i = 0; i < this.tiles.length; i++) {
+      const t = this.tiles[i];
+      if (t.dirty) {
+        changed = true;
+        t.update();
+      }
+    }
+    return changed || this.isMoving;
   }
 
   resetAll(): void {

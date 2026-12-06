@@ -102,7 +102,7 @@ export const TileAnimations = {
   },
 
   /** Gentle breathing light used by the menu showcase. */
-  shimmer(tile: Tile, delay: number, strength = 0.5): gsap.core.Timeline {
+  shimmer(tile: Tile, delay: number, strength = 0.5, speed = 1): gsap.core.Timeline {
     this.kill(tile);
     tile.s.tintMix = 0;
     const tl = gsap.timeline({ delay, onUpdate: tile.markDirty });
@@ -113,7 +113,7 @@ export const TileAnimations = {
       core: strength,
       lift: strength * 0.8,
       scale: REST_SCALE + (1 - REST_SCALE) * strength,
-      duration: 0.55,
+      duration: 0.5 * speed,
       ease: 'sine.inOut',
     }).to(tile.s, {
       light: 0,
@@ -122,7 +122,7 @@ export const TileAnimations = {
       core: 0,
       lift: 0,
       scale: REST_SCALE,
-      duration: 0.9,
+      duration: 0.85 * speed,
       ease: 'sine.inOut',
     });
     return tl;

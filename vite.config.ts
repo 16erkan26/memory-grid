@@ -9,10 +9,7 @@ export default defineConfig({
     rolldownOptions: {
       output: {
         codeSplitting: {
-          groups: [
-            { name: 'pixi', test: /node_modules[\\/]pixi\.js/ },
-            { name: 'gsap', test: /node_modules[\\/]gsap/ },
-          ],
+          groups: [{ name: 'gsap', test: /node_modules[\\/]gsap/ }],
         },
       },
     },

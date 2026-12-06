@@ -53,6 +53,11 @@ export class Lighting {
       .to(this.accent, { amt: 0, duration, ease: 'sine.inOut' });
   }
 
+  /** True while a focus move, energy change or accent wash is in progress. */
+  get isAnimating(): boolean {
+    return this.accent.amt > 0.001 || gsap.isTweening(this.focus) || gsap.isTweening(this.energy);
+  }
+
   update(time: number): void {
     const u = this.uniforms;
     const w = this.w;
