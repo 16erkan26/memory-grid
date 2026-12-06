@@ -8,3 +8,4 @@ ui.innerHTML = '<div class="screen"><div class="slot" id="slot"></div></div>';
 game.start(host, document.getElementById('slot')!).then(() => {
   document.getElementById('boot')?.remove();
 });
+if (import.meta.env.DEV) (window as unknown as { __game: Game }).__game = game;
