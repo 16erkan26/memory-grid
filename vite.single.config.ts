@@ -16,5 +16,6 @@ export default defineConfig({
     assetsInlineLimit: 100_000_000,
     cssCodeSplit: false,
     chunkSizeWarningLimit: 5000,
+    rolldownOptions: { input: 'dev.html' },
   },
 });

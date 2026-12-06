@@ -1,12 +1,16 @@
 # MEMORY GRID
 
+## ▶ [Oyna: 16erkan26.github.io/memory-grid](https://16erkan26.github.io/memory-grid/)
+
+Telefonda veya bilgisayarda linke dokun, oyun açılır. Kurulum gerekmez.
+
 Premium minimalist, 2.5D mobil hafıza oyunu. PixiJS 8 (WebGL 2) + TypeScript + GSAP + Vite.
 
 ## Çalıştırma
 
 ```bash
 npm install
-npm run dev        # geliştirme sunucusu (LAN'dan telefonla açılabilir: --host)
+npm run dev        # geliştirme sunucusu → /dev.html (LAN'dan telefonla açılabilir)
 npm run build      # tip kontrolü + üretim derlemesi → dist/
 npm run preview    # üretim derlemesini yerelde sun
 ```
@@ -89,6 +93,6 @@ Tüm JS, CSS ve ikon tek bir HTML dosyasına gömülür; sunucu gerekmez, dosyay
 
 ## GitHub Pages
 
-`docs/index.html` oyunun tek dosyalık sürümüdür. Depo ayarlarında **Settings → Pages → Branch: `main`, klasör: `/docs`**
-seçildiğinde oyun `https://<kullanıcı>.github.io/memory-grid/` adresinde yayınlanır.
-Güncellemek için: `npm run build:pages`, sonra commit + push.
+Kökteki `index.html` ve `docs/index.html`, oyunun tek dosyalık (her şey gömülü) sürümüdür; kaynak giriş
+dosyası `dev.html`'dir. Pages ayarında `main` dalı ile `/ (root)` veya `/docs` seçilmesi fark etmez, ikisi de çalışır.
+Güncellemek için: `npm run build:single`, sonra commit + push.

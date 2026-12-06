@@ -10,7 +10,7 @@
     "preview": "vite preview --host",
     "typecheck": "tsc --noEmit",
     "build:single": "tsc --noEmit && vite build --config vite.single.config.ts && node scripts/finalize-single.mjs",
-    "build:pages": "npm run build:single && cp dist-single/MemoryGrid.html docs/index.html"
+    "build:pages": "npm run build:single"
   },
   "dependencies": {
     "gsap": "3.15.1",
