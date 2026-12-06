@@ -3,9 +3,9 @@ import { AssetManager } from './AssetManager';
 import { GameLoop } from './GameLoop';
 import { Renderer } from './Renderer';
 import { GridManager } from '../grid/GridManager';
-import { TileAnimations } from '../grid/TileAnimations';
 import { Lighting } from '../effects/Lighting';
 import { Particles } from '../effects/Particles';
+import { GameController } from '../game/GameController';
 
 /** Root object: wires renderer, loop, assets and the grid together. */
 export class Game {
@@ -15,6 +15,7 @@ export class Game {
   grid!: GridManager;
   lighting!: Lighting;
   particles!: Particles;
+  controller!: GameController;
   private host!: HTMLElement;
   private slot!: HTMLElement;
 
@@ -31,11 +32,31 @@ export class Game {
     this.particles = new Particles(this.assets.getParticleTexture());
     world.addChild(this.particles.root);
 
-    this.grid.onTileTap = (i) => {
-      const t = this.grid.tiles[i];
-      TileAnimations.open(t);
-      setTimeout(() => TileAnimations.close(t), 500);
-    };
+    const log = (...a: unknown[]): void => console.info(...a);
+    this.controller = new GameController(
+      this.grid,
+      {
+        onPhase: (p) => log('phase', p),
+        onRoundStart: (cfg) => log('round', cfg.level, cfg.count, cfg.show.toFixed(3)),
+        onShowTile: () => {},
+        onHideTile: () => {},
+        onCorrect: (t, pts) => {
+          const p = this.grid.tileScreenPos(t);
+          this.particles.burst(p.x, p.y, 0x7ed6a0, 14, 160);
+          log('correct', t, pts);
+        },
+        onWrong: (t, e) => {
+          this.lighting.flash(0xf2766b, 1);
+          log('wrong', t, 'expected', e);
+        },
+        onLevelComplete: (b) => {
+          this.lighting.flash(0x7ed6a0, 0.8);
+          log('levelComplete bonus', b);
+        },
+        onGameOver: (sum) => log('gameover', JSON.stringify(sum)),
+      },
+      () => this.loop.time,
+    );
 
     new ResizeObserver(() => this.layout()).observe(host);
     this.layout();
