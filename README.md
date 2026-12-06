@@ -86,3 +86,9 @@ npm run build:single   # → dist-single/MemoryGrid.html
 ```
 
 Tüm JS, CSS ve ikon tek bir HTML dosyasına gömülür; sunucu gerekmez, dosyaya çift tıklamak yeterli.
+
+## GitHub Pages
+
+`docs/index.html` oyunun tek dosyalık sürümüdür. Depo ayarlarında **Settings → Pages → Branch: `main`, klasör: `/docs`**
+seçildiğinde oyun `https://<kullanıcı>.github.io/memory-grid/` adresinde yayınlanır.
+Güncellemek için: `npm run build:pages`, sonra commit + push.
