@@ -9,7 +9,10 @@ export class Sheet {
   readonly body: HTMLElement;
   private readonly titleEl: HTMLElement;
   private open = false;
+  private lastFocus: HTMLElement | null = null;
   onClose: (() => void) | null = null;
+  /** App-wide hook (sound) for every sheet opening or closing. */
+  static onToggle: ((open: boolean) => void) | null = null;
 
   constructor(titleKey: string, closable = true) {
     this.titleEl = h('h2', { class: 'sheet-title', 'data-i18n': titleKey });
@@ -27,7 +30,10 @@ export class Sheet {
       onPress(closeBtn, () => this.hide());
       this.el.querySelector('.sheet-backdrop')!.addEventListener('click', () => this.hide());
       window.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape' && this.open) this.hide();
+        if (e.key === 'Escape' && this.open && !e.defaultPrevented) {
+          e.preventDefault();
+          this.hide();
+        }
       });
     }
   }
@@ -39,8 +45,15 @@ export class Sheet {
   show(): void {
     if (this.open) return;
     this.open = true;
+    this.lastFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     this.el.classList.add('open');
     this.el.setAttribute('aria-hidden', 'false');
+    Sheet.onToggle?.(true);
+    // Keyboard users land inside the sheet (on its first control), not behind it.
+    requestAnimationFrame(() => {
+      const first = this.el.querySelector<HTMLElement>('.sheet-body button:not([disabled]), .sheet-body input, .sheet-close');
+      first?.focus({ preventScroll: true });
+    });
   }
 
   hide(): void {
@@ -48,6 +61,8 @@ export class Sheet {
     this.open = false;
     this.el.classList.remove('open');
     this.el.setAttribute('aria-hidden', 'true');
+    Sheet.onToggle?.(false);
+    if (this.el.contains(document.activeElement)) this.lastFocus?.focus({ preventScroll: true });
     this.onClose?.();
   }
 }

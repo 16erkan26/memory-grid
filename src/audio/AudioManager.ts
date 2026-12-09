@@ -38,6 +38,11 @@ export class AudioManager {
   private reverbSend: GainNode | null = null;
   private enabled = true;
   private unlocked = false;
+  private volume = 0.8;
+  private noiseBuf: AudioBuffer | null = null;
+  /** Ambient drone: wanted state and the live voice graph. */
+  private ambientWanted = { on: false, layers: 1 };
+  private ambient: { out: GainNode; nodes: AudioScheduledSourceNode[]; layers: number } | null = null;
   private pack = PACKS.soft;
 
   setPack(p: SoundPack): void {
@@ -70,13 +75,26 @@ export class AudioManager {
     }
   }
 
-  setEnabled(on: boolean): void {
-    this.enabled = on;
+  private applyGain(): void {
     if (this.master && this.ctx) {
       const t = this.ctx.currentTime;
       this.master.gain.cancelScheduledValues(t);
-      this.master.gain.setTargetAtTime(on ? 1 : 0, t, 0.02);
+      // Perceptual curve: the slider feels even from quiet to loud.
+      this.master.gain.setTargetAtTime(this.enabled ? this.volume * this.volume : 0, t, 0.02);
     }
+  }
+
+  /** Master volume 0…1. */
+  setVolume(v: number): void {
+    this.volume = Math.max(0, Math.min(1, v));
+    this.applyGain();
+  }
+
+  setEnabled(on: boolean): void {
+    this.enabled = on;
+    this.applyGain();
+    if (!on) this.stopAmbient();
+    else this.syncAmbient();
     if (on) this.unlock();
     else this.mediaKeepAlive?.pause();
   }
@@ -162,10 +180,18 @@ export class AudioManager {
     comp.ratio.value = 3.5;
     comp.attack.value = 0.004;
     comp.release.value = 0.2;
-    comp.connect(ctx.destination);
+    // Brick-wall style limiter after the bus compressor: nothing can ever clip.
+    const limiter = ctx.createDynamicsCompressor();
+    limiter.threshold.value = -2;
+    limiter.knee.value = 0;
+    limiter.ratio.value = 20;
+    limiter.attack.value = 0.001;
+    limiter.release.value = 0.08;
+    comp.connect(limiter);
+    limiter.connect(ctx.destination);
 
     this.master = ctx.createGain();
-    this.master.gain.value = this.enabled ? 1 : 0;
+    this.master.gain.value = this.enabled ? this.volume * this.volume : 0;
     this.master.connect(comp);
 
     this.bus = ctx.createGain();
@@ -183,7 +209,174 @@ export class AudioManager {
     this.reverbSend.connect(convolver);
     convolver.connect(lp);
     lp.connect(this.master);
+    this.syncAmbient();
+  }
 
+  private noise(ctx: Ctx): AudioBuffer {
+    if (this.noiseBuf) return this.noiseBuf;
+    const len = Math.floor(ctx.sampleRate * 1);
+    const b = ctx.createBuffer(1, len, ctx.sampleRate);
+    const d = b.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    this.noiseBuf = b;
+    return b;
+  }
+
+  /** Short filtered noise burst (wrong answer, whoosh). */
+  private noiseBurst(when: number, dur: number, gain: number, type: BiquadFilterType, f0: number, f1: number, q = 0.8): void {
+    const ctx = this.ctx!;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noise(ctx);
+    const f = ctx.createBiquadFilter();
+    f.type = type;
+    f.Q.value = q;
+    f.frequency.setValueAtTime(f0, when);
+    f.frequency.exponentialRampToValueAtTime(f1, when + dur);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, when);
+    g.gain.exponentialRampToValueAtTime(gain, when + Math.min(0.03, dur * 0.25));
+    g.gain.exponentialRampToValueAtTime(0.0001, when + dur);
+    src.connect(f);
+    f.connect(g);
+    g.connect(this.bus!);
+    src.start(when, Math.random() * 0.5);
+    src.stop(when + dur + 0.02);
+  }
+
+  /** Low sine "thump" (sub hit; also the best-effort haptic where vibration is missing). */
+  private sub(when: number, freq: number, dur: number, gain: number): void {
+    const ctx = this.ctx!;
+    const o = ctx.createOscillator();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(freq * 1.6, when);
+    o.frequency.exponentialRampToValueAtTime(freq, when + Math.min(0.05, dur * 0.3));
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, when);
+    g.gain.exponentialRampToValueAtTime(gain, when + 0.006);
+    g.gain.exponentialRampToValueAtTime(0.0001, when + dur);
+    o.connect(g);
+    g.connect(this.bus!);
+    o.start(when);
+    o.stop(when + dur + 0.02);
+  }
+
+  /**
+   * Best-effort haptic for iOS Safari (no Vibration API): a very short, very low thump.
+   * `strength` 1 = light … 3 = heavy.
+   */
+  thump(strength = 1): void {
+    const t = this.now();
+    if (t === null) return;
+    this.sub(t, 58, 0.05 + strength * 0.015, 0.1 + strength * 0.05);
+  }
+
+  /** Soft filtered-noise whoosh for sheets and panels. */
+  whoosh(open = true): void {
+    const t = this.now();
+    if (t === null) return;
+    this.noiseBurst(t, open ? 0.26 : 0.18, 0.035, 'bandpass', open ? 500 : 1600, open ? 1800 : 600, 0.9);
+  }
+
+  // ---- ambient drone ------------------------------------------------------------------
+  /**
+   * Ambient bed during play: a 55 Hz filtered sine around −32 dB, plus one layer per
+   * unlocked chapter (fifth, shimmer, slow pulse, air). Fades in and out, never clicks.
+   */
+  setAmbient(on: boolean, layers = 1): void {
+    this.ambientWanted = { on, layers: Math.max(1, Math.min(5, layers)) };
+    this.syncAmbient();
+  }
+
+  private syncAmbient(): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.bus) return;
+    const want = this.ambientWanted;
+    if (!want.on || !this.enabled) {
+      this.stopAmbient();
+      return;
+    }
+    if (this.ambient && this.ambient.layers === want.layers) return;
+    this.stopAmbient();
+    const t = ctx.currentTime;
+    const out = ctx.createGain();
+    out.gain.setValueAtTime(0.0001, t);
+    out.gain.exponentialRampToValueAtTime(1, t + 2.2);
+    out.connect(this.bus);
+    const nodes: AudioScheduledSourceNode[] = [];
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 240;
+    lp.connect(out);
+    const tone = (freq: number, db: number, dest: AudioNode = lp): GainNode => {
+      const o = ctx.createOscillator();
+      o.type = 'sine';
+      o.frequency.value = freq;
+      const g = ctx.createGain();
+      g.gain.value = Math.pow(10, db / 20);
+      o.connect(g);
+      g.connect(dest);
+      o.start(t);
+      nodes.push(o);
+      return g;
+    };
+    const lfo = (rate: number, depth: number, param: AudioParam): void => {
+      const o = ctx.createOscillator();
+      o.frequency.value = rate;
+      const g = ctx.createGain();
+      g.gain.value = depth;
+      o.connect(g);
+      g.connect(param);
+      o.start(t);
+      nodes.push(o);
+    };
+    // 1 Signal: the 55 Hz bed with a slow breathing filter.
+    tone(55, -32);
+    tone(55.4, -40);
+    lfo(0.045, 60, lp.frequency);
+    // 2 Echo: a soft fifth.
+    if (want.layers >= 2) tone(82.4, -40);
+    // 3 Refraction: a faint high shimmer with slow tremolo.
+    if (want.layers >= 3) {
+      const g = tone(659.3, -56, out);
+      lfo(0.13, Math.pow(10, -60 / 20), g.gain);
+    }
+    // 4 Depth: the bed pulses very slowly.
+    if (want.layers >= 4) {
+      const pulse = ctx.createGain();
+      pulse.gain.value = 1;
+      lfo(0.25, 0.25, pulse.gain);
+      tone(41.2, -36, pulse);
+      pulse.connect(lp);
+    }
+    // 5 Silence: band-limited air.
+    if (want.layers >= 5) {
+      const src = ctx.createBufferSource();
+      src.buffer = this.noise(ctx);
+      src.loop = true;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = 1100;
+      bp.Q.value = 0.6;
+      const g = ctx.createGain();
+      g.gain.value = Math.pow(10, -50 / 20);
+      src.connect(bp);
+      bp.connect(g);
+      g.connect(out);
+      src.start(t);
+      nodes.push(src);
+    }
+    this.ambient = { out, nodes, layers: want.layers };
+  }
+
+  private stopAmbient(): void {
+    const a = this.ambient;
+    if (!a || !this.ctx) return;
+    this.ambient = null;
+    const t = this.ctx.currentTime;
+    a.out.gain.cancelScheduledValues(t);
+    a.out.gain.setTargetAtTime(0.0001, t, 0.35);
+    for (const n of a.nodes) n.stop(t + 2);
+    window.setTimeout(() => a.out.disconnect(), 2200);
   }
 
   private makeImpulse(ctx: Ctx, seconds: number, decay: number): AudioBuffer {
@@ -324,6 +517,9 @@ export class AudioManager {
       o.start(t);
       o.stop(t + 0.3);
     }
+    // Filtered noise burst + sub thump give the mistake weight without harshness.
+    this.noiseBurst(t, 0.16, 0.05, 'lowpass', 1400, 300, 0.7);
+    this.sub(t, 52, 0.3, 0.32);
   }
 
   /**

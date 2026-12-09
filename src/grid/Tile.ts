@@ -161,7 +161,7 @@ export class Tile {
   };
 
   /** Show an order number on the tile's lit face, or clear it with null. */
-  setNumber(n: number | null): void {
+  setNumber(n: number | string | null): void {
     const txt = n === null ? '' : String(n);
     if (this.numberText.text !== txt) this.numberText.text = txt;
     this.dirty = true;

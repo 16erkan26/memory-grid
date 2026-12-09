@@ -14,6 +14,10 @@ export const MODE_ICON: Record<ModeId, string> = {
   grow: 'grow',
   relax: 'relax',
   practice: 'practice',
+  precision: 'precision',
+  ghost: 'ghost',
+  deep: 'deep',
+  zen: 'zen',
 };
 
 export const BADGE_ICON: Record<string, string> = {

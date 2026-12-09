@@ -1,12 +1,19 @@
 /**
- * Haptic feedback via navigator.vibrate where it exists (Android Chrome). iOS Safari does
- * not implement the Vibration API, so there every call is a silent no-op, never an error.
+ * Haptic feedback. navigator.vibrate where it exists (Android Chrome); iOS Safari has no
+ * Vibration API, so there a very short low audio "thump" is used as a best-effort stand-in
+ * (it is heard more than felt, and only plays while sound is on).
+ *
+ * Patterns: light 10 · medium 20 · heavy 35 · success [10,30,10] · fail [30,50,30] (ms).
  */
 export class Haptics {
   private readonly supported: boolean;
   enabled: boolean;
 
-  constructor(enabled: boolean) {
+  constructor(
+    enabled: boolean,
+    /** Fallback where vibration is missing: strength 1 (light) … 3 (heavy). */
+    private readonly fallback?: (strength: number) => void,
+  ) {
     this.enabled = enabled;
     this.supported = typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function';
   }
@@ -15,8 +22,12 @@ export class Haptics {
     return this.supported;
   }
 
-  private buzz(pattern: number | number[]): void {
-    if (!this.enabled || !this.supported) return;
+  private buzz(pattern: number | number[], strength: number): void {
+    if (!this.enabled) return;
+    if (!this.supported) {
+      this.fallback?.(strength);
+      return;
+    }
     try {
       navigator.vibrate(pattern);
     } catch {
@@ -24,19 +35,31 @@ export class Haptics {
     }
   }
 
+  light(): void {
+    this.buzz(10, 1);
+  }
+
+  medium(): void {
+    this.buzz(20, 2);
+  }
+
+  heavy(): void {
+    this.buzz(35, 3);
+  }
+
   tap(): void {
-    this.buzz(8);
+    this.light();
   }
 
   correct(): void {
-    this.buzz(14);
+    this.buzz(20, 1);
   }
 
   wrong(): void {
-    this.buzz([35, 45, 55]);
+    this.buzz([30, 50, 30], 3);
   }
 
   levelUp(): void {
-    this.buzz([12, 40, 12]);
+    this.buzz([10, 30, 10], 2);
   }
 }

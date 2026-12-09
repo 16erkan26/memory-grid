@@ -5,12 +5,47 @@ let html = readFileSync(out, 'utf8');
 const svg = readFileSync('public/favicon.svg', 'utf8');
 html = html.replace('href="./favicon.svg"', `href="data:image/svg+xml,${encodeURIComponent(svg)}"`);
 rmSync(out);
+
+// Version header and title (Settings → About shows the same number).
+const version = /APP_VERSION = '([^']+)'/.exec(readFileSync('src/config/version.ts', 'utf8'))[1];
+const major = version.split('.')[0];
+const header = `<!--
+  MEMORY GRID v${version}
+  One self-contained, offline file: PixiJS 8 (WebGL 2), GSAP, procedural Web Audio, no network requests.
+
+  Changelog vs. v1 (the original single-file build):
+   - Liquid Glass Dark: six-layer glass material (backdrop blur + saturate, cursor-tracked specular,
+     mask-gradient rim, inner + outer shadow, feTurbulence grain), palette tokens, 3 % background grain.
+   - Motion language: settle / spring / breathe curves everywhere (CSS + GSAP), 40 px sheet rise
+     (320 ms open / 220 ms close), rolling score digits, level-up bloom + board tilt, 80 ms
+     chromatic-aberration pulse on mistakes, splash wordmark.
+   - New modes: Precision (3 s per tap), Ghost (shown once, board dims), Deep Ghost (chapter 4),
+     Zen (adaptive, no fail). Precision / Ghost grow 2x2 -> 3x3 -> 4x4 -> 5x5.
+   - Chapters: Signal, Echo, Refraction, Depth, Silence (0 / 30 / 80 / 160 / 300 cleared rounds):
+     ambient light tint, one ambient sound layer each, glass medallion screen; never gate base modes.
+   - Audio: limiter after the bus compressor, master volume, 55 Hz ambient drone with chapter layers,
+     noise + sub-thump mistake, whoosh on sheets; iOS best-effort haptic thump (no Vibration API there).
+   - Accessibility: full keyboard play (arrows, Enter / Space, Esc), colour-blind assist marks,
+     prefers-contrast, focus management in sheets. Settings: ambient tone, volume, assist, About.
+   - Every v1 feature stays: 11 earlier modes, 2x2-6x6 boards, practice, stats, quests, badges, themes.
+
+  Storage: localStorage key "memory-grid:save:v2" (schema 2). New fields are added with defaults
+  (settings.music / volume / assist / chapter, profile.rounds / chapterSeen); rounds of older saves
+  are seeded from recorded data only. The v1 key "memory-grid:save:v1" is migrated and never deleted.
+
+  Performance notes: render-on-demand (about 30 Hz while static), batched tile layers, no per-frame
+  DOM reads, auto quality step-down when frames are missed, full backdrop blur only on panels
+  (repeated cards use the same layers without blur), particle pool, at most a few audio voices.
+-->`;
+html = html.replace(/^<!doctype html>/i, `<!doctype html>\n${header}`);
+html = html.replace(/<title>[^<]*<\/title>/, `<title>Memory Grid · v${major}</title>`);
 // One self-contained game file, published in three places:
 //  dist-single/MemoryGrid.html  (download / double-click)
 //  index.html                   (GitHub Pages from the repository root)
 //  docs/index.html              (GitHub Pages from /docs)
-for (const f of ['dist-single/MemoryGrid.html', 'index.html', 'docs/index.html']) writeFileSync(f, html);
-console.log('dist-single/MemoryGrid.html', (html.length / 1024).toFixed(0), 'KB');
+const named = `dist-single/MemoryGrid_v${major}.html`;
+for (const f of [named, 'index.html', 'docs/index.html']) writeFileSync(f, html);
+console.log(named, (html.length / 1024).toFixed(0), 'KB');
 
 // Installable-app files (manifest, service worker, icons) next to both published pages.
 // The service worker cache is versioned per build so an update replaces the old copy.

@@ -49,6 +49,10 @@ npm run preview    # üretim derlemesini yerelde sun
 | Izgara Yolculuğu | 2×2'den başlar, seviyeler ilerledikçe 3×3, 4×4, 5×5 ve 6×6'ya büyür | 3 |
 | Rahat | Hata hak götürmez, aynı sıra tekrar gösterilir; "Bitir ve kaydet" ile biter; yarım XP | ∞ |
 | Antrenman | Izgara (2×2–6×6), sıra uzunluğu, hız, yön (ileri/ters/ayna), büyüme ve zayıf karelere odak seçilir | ∞ |
+| Hassas (v2) | Her dokunuş için 3 sn; 2×2 → 3×3 → 4×4 → 5×5; ×1,3 puan | 3 |
+| Hayalet (v2) | Sıra bir kez gösterilir, girerken ızgara kararır; hatada yeni sıra gelir; ×1,3 puan | 3 |
+| Derin Hayalet (v2) | Hayalet + tersten giriş; Bölüm 4 ile açılır; ×1,6 puan | 3 |
+| Zen (v2) | Hata yok; sıra geçtikçe uzar, yanıldıkça kısalır; ortam sesi; rekorlara sayılmaz | ∞ |
 
 Her modun skoru, rekoru ve devam eden oyunu ayrı tutulur. Rahat ve Antrenman genel rekora ve en yüksek
 seviyeye sayılmaz (yalnızca kendi istatistiklerine işlenir).
@@ -84,6 +88,23 @@ seviye atlamada kısa bir melodi çalar.
 - **iPhone Safari:** Apple, sitelerin yükleme penceresi açmasına izin vermez; uygulama Paylaş → "Ana Ekrana Ekle"
   adımlarını gösterir.
 - Android'de geri tuşu: oyun sırasında duraklatma ekranını açar, açık pencereyi kapatır.
+
+## v2.0.0 — Liquid Glass
+
+- **Bölümler:** Sinyal, Yankı, Kırılma, Derinlik, Sessizlik (0 / 30 / 80 / 160 / 300 geçilen tur).
+  Her biri ortam ışığını ve parçacıkları kendi rengine boyar, ortam sesine bir katman ekler; açılınca cam
+  madalyonlu bir kutlama ekranı çıkar. Bölüm 4 Derin Hayalet'i açar, Bölüm 5 Zen'i 6×6'ya kadar büyütür.
+  Temel modlar hiçbir zaman kilitlenmez. Eski kayıtlarda tur sayısı yalnızca kayıtlı gerçek veriden hesaplanır.
+- **Cam malzeme:** 6 katman (arka plan bulanıklığı + doygunluk, imleci izleyen parlama, maske ile çizilen
+  parlak üst / koyu alt kenar, iç ve dış gölge, %3 doku). Paneller tam bulanıklıkla; ekranda çok sayıda tekrar
+  eden kartlar performans için bulanıklıksız aynı katmanlarla çizilir.
+- **Hareket dili:** settle / spring / breathe eğrileri (CSS ve GSAP), panel açılışı 320 ms / kapanış 220 ms,
+  dönen skor rakamları, seviye sonunda ışık yayılması ve ızgaranın hafifçe eğilmesi, hatada 80 ms renk kayması,
+  açılış ekranı.
+- **Ses:** sınırlayıcı (limiter), ses düzeyi, 55 Hz ortam sesi + bölüm katmanları, hata için gürültü + bas vuruş,
+  panel sesi. iPhone'da titreşim olmadığı için (ses açıkken) kısa bir bas vuruşu çalar.
+- **Erişilebilirlik:** klavyeyle tam oyun (oklar, Enter/Boşluk, Esc), renk körü yardımı (karelerde şekil ve
+  işaret), yüksek kontrast tercihi, panellerde odak yönetimi. Ayarlar → Hakkında'da sürüm numarası.
 
 ## Ekranlar
 
@@ -157,7 +178,7 @@ doğrulanmalıdır (`npm run dev` sonrası telefondan LAN adresiyle açılabilir
 ## Tek dosya (çift tıkla çalışan HTML)
 
 ```bash
-npm run build:single   # → dist-single/MemoryGrid.html
+npm run build:single   # → dist-single/MemoryGrid_v2.html
 ```
 
 Tüm JS, CSS ve ikon tek bir HTML dosyasına gömülür; sunucu gerekmez, dosyaya çift tıklamak yeterli.

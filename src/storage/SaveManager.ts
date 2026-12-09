@@ -2,6 +2,7 @@ import { MAX_LIVES, type RunSummary, type SavedRun } from '../game/GameState';
 import type { Quality } from '../core/Renderer';
 import { dayKey, defaultPractice, GRID_SIZES, isModeId, MODE_ORDER, MODES, practiceMaxLength, type GridSize, type ModeId, type PracticeConfig } from '../config/modes';
 import { isThemeId, type ThemeId } from '../config/themes';
+import { chapterFor } from '../config/chapters';
 import type { SoundPack } from '../audio/AudioManager';
 
 export type Lang = 'tr' | 'en';
@@ -70,6 +71,14 @@ export interface Settings {
   practice: PracticeConfig;
   /** The "install the app" card on the home screen was dismissed. */
   installHidden: boolean;
+  /** Quiet ambient drone during play. */
+  music: boolean;
+  /** Master volume 0…1. */
+  volume: number;
+  /** Colour-blind assist: marks and shapes on lit tiles. */
+  assist: boolean;
+  /** Chapter whose light is shown (0 = the latest unlocked one). */
+  chapter: number;
 }
 
 /** One finished game (compact keys keep the history small in localStorage). */
@@ -138,6 +147,10 @@ export interface InboxItem {
 export interface Profile {
   name: string;
   xp: number;
+  /** Cumulative cleared rounds (levels completed in any mode): drives chapters. */
+  rounds: number;
+  /** Highest chapter whose unlock has been celebrated. */
+  chapterSeen: number;
 }
 
 interface SaveData {
@@ -229,7 +242,28 @@ const defaultSettings = (): Settings => ({
   textSize: 'normal',
   practice: defaultPractice(),
   installHidden: false,
+  music: true,
+  volume: 0.8,
+  assist: false,
+  chapter: 0,
 });
+
+/**
+ * Profile. Saves from before chapters have no round counter: it is seeded from real
+ * recorded data only (levels cleared per mode, or per day when that is larger), and the
+ * chapter reached that way counts as already celebrated, so no unlock screen pops up.
+ */
+function parseProfile(p: Record<string, unknown>, modes: Record<ModeId, ModeStats>, activity: Record<string, DayActivity>): Profile {
+  const has = typeof p.rounds === 'number' && Number.isFinite(p.rounds);
+  let rounds = Math.max(0, Math.floor(num(p.rounds)));
+  if (!has) {
+    const byMode = MODE_ORDER.reduce((a, m) => a + (modes[m]?.levels ?? 0), 0);
+    const byDay = Object.values(activity).reduce((a, d) => a + d.lc, 0);
+    rounds = Math.max(byMode, byDay);
+  }
+  const seen = has ? Math.max(1, Math.min(5, Math.floor(num(p.chapterSeen, 1)))) : chapterFor(rounds);
+  return { name: str(p.name, '', 18), xp: num(p.xp), rounds, chapterSeen: seen };
+}
 
 function parsePractice(v: unknown): PracticeConfig {
   const p = obj(v);
@@ -391,6 +425,13 @@ export class SaveManager {
   }
   get profile(): Readonly<Profile> {
     return this.data.profile;
+  }
+
+  /** Remember that a chapter unlock was shown. */
+  markChapterSeen(id: number): void {
+    if (id <= this.data.profile.chapterSeen) return;
+    this.data.profile.chapterSeen = id;
+    this.persist();
   }
   get badges(): Readonly<Record<string, number>> {
     return this.data.badges;
@@ -605,12 +646,16 @@ export class SaveManager {
         textSize: oneOf(st.textSize, ['normal', 'large'] as const, ds.textSize),
         practice: parsePractice(st.practice),
         installHidden: bool(st.installHidden, ds.installHidden),
+        music: bool(st.music, ds.music),
+        volume: Math.max(0, Math.min(1, typeof st.volume === 'number' && Number.isFinite(st.volume) ? st.volume : ds.volume)),
+        assist: bool(st.assist, ds.assist),
+        chapter: Math.max(0, Math.min(5, Math.floor(num(st.chapter)))),
       },
       runs,
       history,
       activity: trimDays(activity, DAYS_MAX),
       daily: trimDays(daily, DAYS_MAX),
-      profile: { name: str(p.name, '', 18), xp: num(p.xp) },
+      profile: parseProfile(p, modes, activity),
       badges,
       quests: {
         day: typeof q.day === 'string' && isDay(q.day) ? q.day : '',
@@ -693,6 +738,7 @@ export class SaveManager {
     m.reactionCount += run.reactionCount;
     m.lastPlayed = Date.now();
     m.levels += run.levelsCleared;
+    this.data.profile.rounds += run.levelsCleared;
 
     // History.
     this.data.history.push({
@@ -753,6 +799,8 @@ export class SaveManager {
     this.data.daily = {};
     this.data.badges = {};
     this.data.profile.xp = 0;
+    this.data.profile.rounds = 0;
+    this.data.profile.chapterSeen = 1;
     this.data.quests = { day: '', daily: [], week: '', weekly: [], completed: 0 };
     this.data.inbox = [];
     this.data.tiles = {};

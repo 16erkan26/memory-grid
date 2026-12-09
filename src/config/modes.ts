@@ -1,6 +1,6 @@
-export type ModeId = 'classic' | 'reverse' | 'timed' | 'endless' | 'visual' | 'daily' | 'mirror' | 'color' | 'grow' | 'relax' | 'practice';
+export type ModeId = 'classic' | 'reverse' | 'timed' | 'endless' | 'visual' | 'daily' | 'mirror' | 'color' | 'grow' | 'relax' | 'practice' | 'precision' | 'ghost' | 'deep' | 'zen';
 
-export const MODE_ORDER: ModeId[] = ['classic', 'reverse', 'timed', 'endless', 'visual', 'daily', 'mirror', 'color', 'grow', 'relax', 'practice'];
+export const MODE_ORDER: ModeId[] = ['classic', 'precision', 'ghost', 'zen', 'reverse', 'timed', 'endless', 'visual', 'daily', 'mirror', 'color', 'grow', 'deep', 'relax', 'practice'];
 
 /** Board sizes (tiles per side) the game supports. */
 export const MIN_GRID = 2;
@@ -65,8 +65,16 @@ export interface ModeDef {
   finalLevel: number;
   /** Tiles shown simultaneously instead of one after another. */
   simultaneous: boolean;
-  /** Casual modes (Relax, Practice) never count towards global records. */
+  /** Casual modes (Relax, Practice, Zen) never count towards global records. */
   casual?: boolean;
+  /** Precision: seconds allowed for every single tap (the clock restarts after each correct tap). */
+  tapLimit?: number;
+  /** Ghost: the sequence is shown once; during recall the board dims and a mistake brings a new sequence. */
+  ghost?: boolean;
+  /** Zen: sequence length adapts to the player (+1 after a clear, −1 after a mistake). */
+  adaptive?: boolean;
+  /** Chapter needed to play this mode (0 = always open). */
+  chapter?: number;
 }
 
 export const MODES: Record<ModeId, ModeDef> = {
@@ -81,7 +89,34 @@ export const MODES: Record<ModeId, ModeDef> = {
   grow: { id: 'grow', lives: 3, resumable: true, order: 'forward', sequence: 'fresh', multiplier: 1, finalLevel: 0, simultaneous: false },
   relax: { id: 'relax', lives: 0, resumable: false, order: 'forward', sequence: 'fresh', multiplier: 0.5, finalLevel: 0, simultaneous: false, casual: true },
   practice: { id: 'practice', lives: 0, resumable: false, order: 'forward', sequence: 'fresh', multiplier: 0.5, finalLevel: 0, simultaneous: false, casual: true },
+  precision: { id: 'precision', lives: 3, resumable: true, order: 'forward', sequence: 'fresh', multiplier: 1.3, finalLevel: 0, simultaneous: false, tapLimit: 3 },
+  ghost: { id: 'ghost', lives: 3, resumable: true, order: 'forward', sequence: 'fresh', multiplier: 1.3, finalLevel: 0, simultaneous: false, ghost: true },
+  deep: { id: 'deep', lives: 3, resumable: true, order: 'reverse', sequence: 'fresh', multiplier: 1.6, finalLevel: 0, simultaneous: false, ghost: true, chapter: 4 },
+  zen: { id: 'zen', lives: 0, resumable: false, order: 'forward', sequence: 'fresh', multiplier: 0.5, finalLevel: 0, simultaneous: false, casual: true, adaptive: true },
 };
+
+/**
+ * Stage progression of Precision, Ghost and Deep Ghost:
+ * rounds 1–3 on 2×2 (2→4 tiles), 4–6 on 3×3 (4→6), 7–9 on 4×4 (5→7), 10+ on 5×5 (+1 per round, max 12).
+ */
+export function stageStep(level: number): { size: number; count: number } {
+  const lv = Math.max(1, Math.floor(level));
+  if (lv <= 3) return { size: 2, count: 1 + lv };
+  if (lv <= 6) return { size: 3, count: lv };
+  if (lv <= 9) return { size: 4, count: lv - 2 };
+  return { size: 5, count: Math.min(12, lv - 2) };
+}
+
+/** Zen: board size for an adaptive sequence length (6×6 only after the last chapter). */
+export function zenSize(length: number, endgame: boolean): number {
+  if (length <= 3) return 2;
+  if (length <= 5) return 3;
+  if (length <= 7) return 4;
+  if (length <= 10 || !endgame) return 5;
+  return 6;
+}
+export const ZEN_MIN = 2;
+export const zenMax = (endgame: boolean): number => (endgame ? 14 : 12);
 
 /** Grid Journey (grow): board size and tiles per level — 2×2 → 3×3 → 4×4 → 5×5 → 6×6. */
 const GROW_TABLE: Array<[number, number]> = [
@@ -113,7 +148,7 @@ function classicCurve(level: number): { count: number; show: number; gap: number
 }
 
 /** Difficulty for every mode. Classic, Reverse and Daily keep the original curve unchanged (4×4). */
-export function levelConfig(mode: ModeId, level: number, practice: PracticeConfig = defaultPractice()): LevelConfig {
+export function levelConfig(mode: ModeId, level: number, practice: PracticeConfig = defaultPractice(), zen = { length: 3, endgame: false }): LevelConfig {
   const lv = Math.max(1, Math.floor(level));
   switch (mode) {
     case 'timed': {
@@ -146,6 +181,20 @@ export function levelConfig(mode: ModeId, level: number, practice: PracticeConfi
       const g = growStep(lv);
       const c = classicCurve(lv);
       return { level: lv, count: g.count, show: c.show, gap: c.gap, timeLimit: 0, size: g.size };
+    }
+    case 'precision':
+    case 'ghost':
+    case 'deep': {
+      const g = stageStep(lv);
+      const c = classicCurve(lv);
+      // Ghost modes get a slightly longer look: the sequence is never shown again.
+      const extra = mode === 'precision' ? 0 : 0.06;
+      return { level: lv, count: g.count, show: c.show + extra, gap: c.gap, timeLimit: mode === 'precision' ? 3 : 0, size: g.size };
+    }
+    case 'zen': {
+      const len = Math.max(ZEN_MIN, Math.min(zenMax(zen.endgame), Math.floor(zen.length)));
+      // Calm, unhurried playback.
+      return { level: lv, count: len, show: 0.62, gap: 0.3, timeLimit: 0, size: zenSize(len, zen.endgame) };
     }
     case 'practice': {
       const p = practice;

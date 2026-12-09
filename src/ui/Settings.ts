@@ -7,6 +7,7 @@ import { rewardLevel, type RewardKind } from '../progress/Progression';
 import { h, icon, onPress } from './dom';
 import { t, tf, tk, type TKey } from './i18n';
 import { Sheet } from './Sheet';
+import { APP_VERSION } from '../config/version';
 
 export interface DevInfo {
   instantFps: number;
@@ -53,6 +54,7 @@ export class SettingsPanel {
   private resetArmed = false;
   private readonly installRow: HTMLElement;
   private devTimer = 0;
+  private readonly volume: HTMLInputElement;
 
   constructor(private readonly actions: SettingsActions) {
     const body = this.sheet.body;
@@ -116,6 +118,17 @@ export class SettingsPanel {
     }
 
     this.autoNote = h('p', { class: 'set-note', hidden: true }, t('autoReduced'));
+    this.volume = h('input', { class: 'slider', type: 'range', min: 0, max: 100, step: 5, 'data-i18n-label': 'volume' });
+    this.volume.addEventListener('input', () => {
+      this.volume.style.setProperty('--v', `${this.volume.value}%`);
+      this.actions.change({ volume: Number(this.volume.value) / 100 });
+    });
+    const volumeRow = h(
+      'div',
+      { class: 'set-row set-row-col' },
+      h('div', { class: 'set-label' }, h('span', { 'data-i18n': 'volume' })),
+      h('div', { class: 'slider-row' }, icon('volume', 18), this.volume),
+    );
     this.installRow = h('div', { class: 'set-row', hidden: true });
     body.append(
       h('p', { class: 'set-heading', 'data-i18n': 'appearance' }),
@@ -141,13 +154,17 @@ export class SettingsPanel {
         'div',
         { class: 'set-group' },
         segmented<TextSize>('textSize', 'textSize', [['normal', 'textNormal'], ['large', 'textLarge']], (v) => this.actions.change({ textSize: v })),
+        toggle('assist', 'assist', 'assistNote'),
         h('p', { class: 'set-note', 'data-i18n': 'a11yNote' }),
+        h('p', { class: 'set-note', 'data-i18n': 'keyboardHelp' }),
       ),
       h('p', { class: 'set-heading', 'data-i18n': 'soundAndHaptics' }),
       h(
         'div',
         { class: 'set-group' },
         toggle('sound', 'sound'),
+        volumeRow,
+        toggle('music', 'music', 'musicNote'),
         segmented<SoundPack>(
           'soundPack',
           'soundPack',
@@ -202,6 +219,14 @@ export class SettingsPanel {
     body.append(
       h('p', { class: 'set-heading', 'data-i18n': 'data' }),
       h('div', { class: 'set-group set-pad' }, h('p', { class: 'set-text', 'data-i18n': 'dataNote' }), this.resetBtn),
+      h('p', { class: 'set-heading', 'data-i18n': 'about' }),
+      h(
+        'div',
+        { class: 'set-group set-pad about-card' },
+        h('div', { class: 'about-mark', 'aria-hidden': 'true' }, h('span', {}, 'MEMORY'), h('span', {}, 'GRID')),
+        h('p', { class: 'set-text', 'data-i18n': 'aboutText' }),
+        h('p', { class: 'about-version' }, h('span', { 'data-i18n': 'versionLabel' }), h('b', {}, ` v${APP_VERSION}`)),
+      ),
       h('p', { class: 'set-heading', 'data-i18n': 'developer' }),
       h('div', { class: 'set-group' }, toggle('showFps', 'fpsOverlay'), devList),
     );
@@ -235,6 +260,9 @@ export class SettingsPanel {
     this.selectSegment('intensity', s.intensity);
     this.selectSegment('soundPack', s.soundPack);
     this.selectSegment('textSize', s.textSize);
+    this.volume.value = String(Math.round(s.volume * 100));
+    this.volume.style.setProperty('--v', `${this.volume.value}%`);
+    this.volume.disabled = !s.sound;
     for (const b of Array.from(this.themeGrid.children) as HTMLElement[]) {
       const on = b.dataset.value === s.theme;
       b.classList.toggle('on', on);

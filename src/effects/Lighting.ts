@@ -1,6 +1,7 @@
 import { gsap } from 'gsap';
 import type { Container } from 'pixi.js';
 import { ShaderManager, type AmbientUniforms } from './ShaderManager';
+import { BREATHE, SETTLE } from '../ui/motion';
 
 /**
  * Scene lighting. Two soft key lights drift slowly behind the board, a focus light
@@ -27,10 +28,11 @@ export class Lighting {
   /** Apply a theme's background colours and light tints. */
   setScene(scene: { top: number[]; bottom: number[]; lightA: number[]; lightB: number[]; focus: number[]; vignette: number; lightGain: number }): void {
     const u = this.uniforms;
+    this.baseA = [...scene.lightA];
+    this.baseB = [...scene.lightB];
     u.uTop.set(scene.top);
     u.uBottom.set(scene.bottom);
-    u.uColA.set(scene.lightA);
-    u.uColB.set(scene.lightB);
+    this.applyTint();
     u.uColF.set(scene.focus);
     u.uVig = scene.vignette;
     u.uGain = scene.lightGain;
@@ -38,6 +40,35 @@ export class Lighting {
 
   /** Multiplier for accent washes (animation intensity / reduced motion). */
   flashGain = 1;
+
+  private baseA: number[] = [0, 0, 0];
+  private baseB: number[] = [0, 0, 0];
+  private tint: [number, number, number] | null = null;
+  private tintAmt = 0;
+  /** Streak glow: the drifting lights grow a little brighter with a long combo. */
+  private readonly streak = { v: 0 };
+
+  /**
+   * Chapter light: blend the theme's two drifting light colours toward a chapter colour.
+   * Light A takes the chapter colour; light B keeps more of the theme (a second hue).
+   */
+  setTint(rgb: [number, number, number] | null, amount = 0.6): void {
+    this.tint = rgb;
+    this.tintAmt = amount;
+    this.applyTint();
+  }
+
+  private applyTint(): void {
+    const u = this.uniforms;
+    const mix = (base: number[], k: number): number[] => (this.tint ? base.map((v, i) => v + (this.tint![i] - v) * k) : base);
+    u.uColA.set(mix(this.baseA, this.tintAmt));
+    u.uColB.set(mix(this.baseB, this.tintAmt * 0.35));
+  }
+
+  /** 0 … 1: how hot the current streak is. */
+  setStreak(v: number): void {
+    gsap.to(this.streak, { v: Math.max(0, Math.min(1, v)), duration: 0.8, ease: SETTLE, overwrite: 'auto' });
+  }
 
   resize(w: number, h: number): void {
     this.w = w;
@@ -54,11 +85,11 @@ export class Lighting {
       Object.assign(this.focus, { x, y, r: radius });
       return;
     }
-    gsap.to(this.focus, { x, y, r: radius, duration: 0.8, ease: 'power3.inOut', overwrite: 'auto' });
+    gsap.to(this.focus, { x, y, r: radius, duration: 0.8, ease: BREATHE, overwrite: 'auto' });
   }
 
   setEnergy(v: number): void {
-    gsap.to(this.energy, { v, duration: 1.2, ease: 'sine.inOut', overwrite: 'auto' });
+    gsap.to(this.energy, { v, duration: 1.2, ease: BREATHE, overwrite: 'auto' });
   }
 
   /** Short coloured wash, e.g. green on level complete, coral on error. */
@@ -71,13 +102,13 @@ export class Lighting {
     gsap.killTweensOf(this.accent);
     gsap
       .timeline()
-      .to(this.accent, { amt: strength, duration: 0.18, ease: 'power2.out' })
-      .to(this.accent, { amt: 0, duration, ease: 'sine.inOut' });
+      .to(this.accent, { amt: strength, duration: 0.18, ease: SETTLE })
+      .to(this.accent, { amt: 0, duration, ease: BREATHE });
   }
 
   /** True while a focus move, energy change or accent wash is in progress. */
   get isAnimating(): boolean {
-    return this.accent.amt > 0.001 || gsap.isTweening(this.focus) || gsap.isTweening(this.energy);
+    return this.accent.amt > 0.001 || gsap.isTweening(this.focus) || gsap.isTweening(this.energy) || gsap.isTweening(this.streak);
   }
 
   update(time: number): void {
@@ -85,7 +116,7 @@ export class Lighting {
     const w = this.w;
     const h = this.h;
     const m = Math.max(w, h);
-    const e = this.energy.v;
+    const e = this.energy.v * (1 + this.streak.v * 0.6);
     u.uTime = time;
     // Lissajous drift: slow enough to be felt rather than seen.
     u.uLightA[0] = w * (0.28 + 0.12 * Math.sin(time * 0.13));

@@ -2,6 +2,7 @@ import { gsap } from 'gsap';
 import type { GridManager } from '../../grid/GridManager';
 import { TileAnimations } from '../../grid/TileAnimations';
 import { COLOR_SET, dayKey, GRID_SIZES, MODE_ORDER, MODES, type ModeId } from '../../config/modes';
+import { CHAPTERS, chapterDef, chapterFor, hexCss } from '../../config/chapters';
 import type { SaveManager } from '../../storage/SaveManager';
 import { BADGES, dayStreak, levelFromXp, questDef, rewardLevel } from '../../progress/Progression';
 import { lastDays, periodSummary } from '../../progress/Analytics';
@@ -26,6 +27,8 @@ export interface HomeActions {
   setBoard(size: number): void;
   install(): void;
   hideInstall(): void;
+  /** Chapters: choose whose light is shown (an unlocked chapter). */
+  pickChapter(id: number): void;
 }
 
 /** How the app can be installed here: Chrome/Edge/Android prompt, iOS share sheet, or not at all. */
@@ -58,6 +61,8 @@ export class HomePage {
   private readonly perf: HTMLElement;
   private readonly practiceEl: HTMLElement;
   private readonly installEl: HTMLElement;
+  private readonly chapterStrip: HTMLElement;
+  private readonly chapterNote: HTMLElement;
   private mode: ModeId = 'classic';
   installState: InstallState = 'none';
   /** Grid Journey showcase: board size shown in the current loop. */
@@ -144,6 +149,8 @@ export class HomePage {
     const practiceSetup = h('button', { class: 'link-btn', type: 'button' }, h('span', { 'data-i18n': 'customize' }), icon('chevron', 16));
     onPress(practiceSetup, () => actions.openPractice());
     this.installEl = h('div', { class: 'install-card', hidden: true });
+    this.chapterStrip = h('div', { class: 'chapter-strip', role: 'list' });
+    this.chapterNote = h('span', { class: 'chapter-note' });
 
     const greeting = h(
       'div',
@@ -161,6 +168,7 @@ export class HomePage {
         { class: 'home-col home-side' },
         this.installEl,
         h('section', { class: 'section' }, sectionHead('modes'), this.modeGrid),
+        h('section', { class: 'section section-chapters' }, sectionHead('chapters', this.chapterNote), this.chapterStrip),
         h('section', { class: 'section' }, sectionHead('practiceArea', practiceSetup), this.practiceEl),
         h('section', { class: 'section' }, sectionHead('dailyQuests', allQuests), this.questList),
         h('section', { class: 'section' }, sectionHead('badges', allBadges), this.badgeRow),
@@ -215,6 +223,7 @@ export class HomePage {
 
     this.renderHero();
     this.renderModes();
+    this.renderChapters();
     this.renderPractice();
     this.renderInstall();
     this.renderQuests();
@@ -281,7 +290,11 @@ export class HomePage {
     this.modeGrid.replaceChildren(
       ...MODE_ORDER.map((m) => {
         const ms = this.save.modeStats(m);
-        const sub =
+        const need = MODES[m].chapter ?? 0;
+        const locked = need > chapterFor(this.save.profile.rounds);
+        const sub = locked
+          ? tf('chapterN', { n: need })
+          :
           m === 'daily'
             ? today?.done
               ? t('todayDone')
@@ -291,19 +304,88 @@ export class HomePage {
               : tk(`modeTag_${m}`);
         const b = h(
           'button',
-          { class: `mode-card${m === this.mode ? ' selected' : ''}${m === 'daily' && today?.done ? ' done' : ''}`, type: 'button', 'aria-pressed': String(m === this.mode) },
-          h('span', { class: 'mode-icon' }, icon(MODE_ICON[m], 20)),
+          {
+            class: `mode-card${m === this.mode ? ' selected' : ''}${m === 'daily' && today?.done ? ' done' : ''}${locked ? ' locked' : ''}`,
+            type: 'button',
+            'aria-pressed': String(m === this.mode),
+            'aria-disabled': locked ? 'true' : undefined,
+            title: locked ? tf('modeLockedChapter', { n: need, name: tk(`chapter_${chapterDef(need).key}`) }) : undefined,
+          },
+          h('span', { class: 'mode-icon' }, icon(locked ? 'lock' : MODE_ICON[m], 20)),
           h('span', { class: 'mode-name' }, m === 'daily' ? tk('modeShort_daily') : modeName(m)),
           h('span', { class: 'mode-sub' }, sub),
           this.save.run(m) ? h('i', { class: 'mode-resume', 'aria-hidden': 'true' }) : null,
         );
         onPress(b, () => {
+          if (locked) return;
           this.actions.selectMode(m);
           this.scroller.scrollTo({ top: 0, behavior: 'smooth' });
         });
         return b;
       }),
     );
+  }
+
+  /**
+   * Chapters: a horizontal snap strip of glass cards. The selected chapter sits centred at
+   * full scale; the others are smaller and desaturated. Locked ones show what they need.
+   */
+  private renderChapters(): void {
+    const rounds = this.save.profile.rounds;
+    const reached = chapterFor(rounds);
+    const pick = this.save.settings.chapter;
+    const active = pick > 0 && pick <= reached ? pick : reached;
+    this.chapterNote.textContent = tf('roundsTotal', { n: formatNumber(rounds) });
+    let activeEl: HTMLElement | null = null;
+    this.chapterStrip.replaceChildren(
+      ...CHAPTERS.map((c) => {
+        const locked = c.id > reached;
+        const isActive = c.id === active;
+        const prev = c.rounds;
+        const nextC = CHAPTERS[c.id] as (typeof CHAPTERS)[number] | undefined;
+        const into = locked ? Math.min(1, rounds / Math.max(1, prev)) : nextC ? Math.min(1, (rounds - prev) / Math.max(1, nextC.rounds - prev)) : 1;
+        const bar = progressBar('chapter-bar');
+        bar.set(into);
+        const card = h(
+          'button',
+          {
+            class: `chapter-card glass${isActive ? ' active' : ''}${locked ? ' locked' : ''}`,
+            type: 'button',
+            role: 'listitem',
+            style: `--ch:${hexCss(c.color)}`,
+            'aria-pressed': String(isActive),
+            'aria-disabled': locked ? 'true' : undefined,
+            'aria-label': `${tf('chapterN', { n: c.id })} · ${tk(`chapter_${c.key}`)}${locked ? ` · ${tf('chapterNeed', { n: c.rounds })}` : ''}`,
+          },
+          h('span', { class: 'chapter-medal', 'aria-hidden': 'true' }, locked ? icon('lock', 16) : h('b', {}, String(c.id))),
+          h('span', { class: 'chapter-kicker' }, tf('chapterN', { n: c.id })),
+          h('span', { class: 'chapter-name' }, tk(`chapter_${c.key}`)),
+          h('span', { class: 'chapter-desc' }, tk(`chapterDesc_${c.key}`)),
+          h(
+            'span',
+            { class: 'chapter-foot' },
+            locked ? tf('chapterNeed', { n: c.rounds }) : isActive ? t('chapterActive') : t('chapterChoose'),
+          ),
+          bar.el,
+        );
+        if (isActive) activeEl = card;
+        onPress(card, () => {
+          if (locked) return;
+          this.actions.pickChapter(c.id);
+        });
+        return card;
+      }),
+    );
+    // Centre the selected chapter without moving the page.
+    requestAnimationFrame(() => {
+      const el = activeEl as HTMLElement | null;
+      if (!el) return;
+      const strip = this.chapterStrip;
+      const sr = strip.getBoundingClientRect();
+      const er = el.getBoundingClientRect();
+      if (!sr.width) return;
+      strip.scrollLeft += er.left + er.width / 2 - (sr.left + sr.width / 2);
+    });
   }
 
   /** Practice area: one chip per board size (locked sizes show the level that opens them). */
@@ -430,7 +512,7 @@ export class HomePage {
     if (m === 'grow') {
       this.actions.setBoard(this.growDemo);
       this.growDemo = this.growDemo >= 6 ? 2 : this.growDemo + 1;
-    } else this.actions.setBoard(m === 'practice' ? this.save.settings.practice.size : 4);
+    } else this.actions.setBoard(m === 'practice' ? this.save.settings.practice.size : m === 'precision' || m === 'ghost' || m === 'deep' || m === 'zen' ? 3 : 4);
     const tiles = this.grid.tiles;
     const cols = this.grid.cols;
     const pick = (n: number): number[] => {
@@ -508,6 +590,25 @@ export class HomePage {
         }, seq.length * 0.5 + 0.6 + i * 0.4);
         tl.add(() => TileAnimations.close(tiles[k], 0.3), seq.length * 0.5 + 0.9 + i * 0.4);
       });
+    } else if (m === 'precision') {
+      // Quick, decisive picks: each one lands inside its own short clock.
+      const seq = pick(4);
+      seq.forEach((k, i) => flashOne(k, i * 0.5, i + 1, 0.34));
+      seq.forEach((k, i) => tl.add(() => TileAnimations.tap(tiles[k]), seq.length * 0.5 + 0.5 + i * 0.32));
+    } else if (m === 'ghost' || m === 'deep') {
+      // Shown once, then only a faint memory of it.
+      const seq = pick(4);
+      seq.forEach((k, i) => flashOne(k, i * 0.55, i + 1));
+      const order = m === 'deep' ? [...seq].reverse() : seq;
+      order.forEach((k, i) => tl.add(() => TileAnimations.shimmer(tiles[k], 0, 0.22, 0.6), seq.length * 0.55 + 0.9 + i * 0.5));
+    } else if (m === 'zen') {
+      // Breathing: the sequence slowly grows and shrinks.
+      const seq = pick(4);
+      let at = 0;
+      for (const len of [2, 3, 4, 3]) {
+        for (let i = 0; i < len; i++) flashOne(seq[i], at + i * 0.8, null, 0.62);
+        at += len * 0.8 + 0.5;
+      }
     } else if (m === 'relax') {
       const seq = pick(4);
       seq.forEach((k, i) => flashOne(k, i * 0.85, i + 1, 0.7));

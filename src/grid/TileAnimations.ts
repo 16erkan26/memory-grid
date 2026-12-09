@@ -1,5 +1,6 @@
 import { gsap } from 'gsap';
 import { REST_SCALE, type Tile } from './Tile';
+import { BREATHE, SETTLE, SPRING } from '../ui/motion';
 
 /** Motion preferences (reduced motion turns the error shake off). */
 export const MOTION = { shake: 1 };
@@ -23,12 +24,12 @@ export const TileAnimations = {
     tile.s.tintMix = 0;
     tile.markDirty();
     const tl = gsap.timeline({ onUpdate: tile.markDirty });
-    tl.to(tile.s, { scale: 1, duration, ease: 'back.out(1.6)' }, 0)
-      .to(tile.s, { lift: 1, duration: duration * 1.1, ease: 'power3.out' }, 0)
-      .to(tile.s, { light: 1, duration: duration * 0.85, ease: 'sine.out' }, 0)
-      .to(tile.s, { rim: 1, duration: duration * 0.7, ease: 'power2.out' }, duration * 0.08)
-      .to(tile.s, { core: 1, duration: duration * 1.3, ease: 'expo.out' }, 0)
-      .to(tile.s, { glow: 1, duration: duration * 1.2, ease: 'power2.out' }, 0);
+    tl.to(tile.s, { scale: 1, duration, ease: SPRING }, 0)
+      .to(tile.s, { lift: 1, duration: duration * 1.1, ease: SETTLE }, 0)
+      .to(tile.s, { light: 1, duration: duration * 0.85, ease: SETTLE }, 0)
+      .to(tile.s, { rim: 1, duration: duration * 0.7, ease: SETTLE }, duration * 0.08)
+      .to(tile.s, { core: 1, duration: duration * 1.3, ease: SETTLE }, 0)
+      .to(tile.s, { glow: 1, duration: duration * 1.2, ease: SETTLE }, 0);
     return tl;
   },
 
@@ -36,13 +37,13 @@ export const TileAnimations = {
   close(tile: Tile, duration = 0.34): gsap.core.Timeline {
     this.kill(tile);
     const tl = gsap.timeline({ onUpdate: tile.markDirty });
-    tl.to(tile.s, { light: 0, duration, ease: 'sine.inOut' }, 0)
-      .to(tile.s, { rim: 0, duration: duration * 0.7, ease: 'power2.in' }, 0)
-      .to(tile.s, { core: 0, duration: duration * 0.8, ease: 'power2.in' }, 0)
-      .to(tile.s, { glow: 0, duration: duration * 0.9, ease: 'power2.inOut' }, 0)
-      .to(tile.s, { scale: REST_SCALE, duration: duration * 1.05, ease: 'power3.inOut' }, 0)
-      .to(tile.s, { lift: 0, duration: duration * 1.1, ease: 'power2.inOut' }, 0)
-      .to(tile.s, { tintMix: 0, press: 0, shake: 0, duration: duration * 0.6, ease: 'sine.out' }, duration * 0.4);
+    tl.to(tile.s, { light: 0, duration, ease: BREATHE }, 0)
+      .to(tile.s, { rim: 0, duration: duration * 0.7, ease: BREATHE }, 0)
+      .to(tile.s, { core: 0, duration: duration * 0.8, ease: BREATHE }, 0)
+      .to(tile.s, { glow: 0, duration: duration * 0.9, ease: BREATHE }, 0)
+      .to(tile.s, { scale: REST_SCALE, duration: duration * 1.05, ease: BREATHE }, 0)
+      .to(tile.s, { lift: 0, duration: duration * 1.1, ease: BREATHE }, 0)
+      .to(tile.s, { tintMix: 0, press: 0, shake: 0, duration: duration * 0.6, ease: SETTLE }, duration * 0.4);
     return tl;
   },
 
@@ -69,10 +70,10 @@ export const TileAnimations = {
     this.kill(tile);
     tile.tintColor = FX_COLORS.success;
     const tl = gsap.timeline({ onUpdate: tile.markDirty });
-    tl.to(tile.s, { press: 1, duration: 0.06, ease: 'power2.out' }, 0)
-      .to(tile.s, { press: 0, duration: 0.28, ease: 'back.out(2.2)' }, 0.06)
-      .to(tile.s, { tintMix: 1, light: 0.92, rim: 1, glow: 1, core: 0.8, duration: 0.12, ease: 'power2.out' }, 0)
-      .to(tile.s, { lift: 0.75, scale: 1, duration: 0.22, ease: 'back.out(1.8)' }, 0.04)
+    tl.to(tile.s, { press: 1, duration: 0.06, ease: SETTLE }, 0)
+      .to(tile.s, { press: 0, duration: 0.28, ease: SPRING }, 0.06)
+      .to(tile.s, { tintMix: 1, light: 0.92, rim: 1, glow: 1, core: 0.8, duration: 0.12, ease: SETTLE }, 0)
+      .to(tile.s, { lift: 0.75, scale: 1, duration: 0.22, ease: SPRING }, 0.04)
       .add(() => {
         this.close(tile, 0.38);
       }, 0.34);
@@ -84,10 +85,10 @@ export const TileAnimations = {
     this.kill(tile);
     tile.tintColor = FX_COLORS.success;
     const tl = gsap.timeline({ onUpdate: tile.markDirty });
-    tl.to(tile.s, { press: 1, duration: 0.06, ease: 'power2.out' }, 0)
-      .to(tile.s, { press: 0, duration: 0.28, ease: 'back.out(2.2)' }, 0.06)
-      .to(tile.s, { tintMix: 0.85, light: 0.8, rim: 0.9, glow: 0.7, core: 0.5, duration: 0.14, ease: 'power2.out' }, 0)
-      .to(tile.s, { lift: 0.6, scale: 1, duration: 0.22, ease: 'back.out(1.8)' }, 0.04);
+    tl.to(tile.s, { press: 1, duration: 0.06, ease: SETTLE }, 0)
+      .to(tile.s, { press: 0, duration: 0.28, ease: SPRING }, 0.06)
+      .to(tile.s, { tintMix: 0.85, light: 0.8, rim: 0.9, glow: 0.7, core: 0.5, duration: 0.14, ease: SETTLE }, 0)
+      .to(tile.s, { lift: 0.6, scale: 1, duration: 0.22, ease: SPRING }, 0.04);
     return tl;
   },
 
@@ -96,7 +97,7 @@ export const TileAnimations = {
     this.kill(tile);
     tile.tintColor = FX_COLORS.error;
     const tl = gsap.timeline({ onUpdate: tile.markDirty });
-    tl.to(tile.s, { tintMix: 1, light: 0.9, rim: 1, glow: 1, core: 0.6, lift: 0.5, scale: 0.985, duration: 0.1, ease: 'power2.out' }, 0)
+    tl.to(tile.s, { tintMix: 1, light: 0.9, rim: 1, glow: 1, core: 0.6, lift: 0.5, scale: 0.985, duration: 0.1, ease: SETTLE }, 0)
       .to(tile.s, {
         keyframes: { shake: [0, -7, 6, -5, 4, -2.5, 1.2, 0].map((v) => v * MOTION.shake) },
         duration: 0.46,
@@ -110,7 +111,7 @@ export const TileAnimations = {
     this.kill(tile);
     tile.s.tintMix = 0;
     const tl = gsap.timeline({ onUpdate: tile.markDirty });
-    tl.to(tile.s, { press: 1, light: 0.35, rim: 0.6, glow: 0.4, duration: 0.07, ease: 'power2.out' }, 0)
+    tl.to(tile.s, { press: 1, light: 0.35, rim: 0.6, glow: 0.4, duration: 0.07, ease: SETTLE }, 0)
       .add(() => {
         this.close(tile, 0.5);
       }, 0.09);
@@ -130,7 +131,7 @@ export const TileAnimations = {
       lift: strength * 0.8,
       scale: REST_SCALE + (1 - REST_SCALE) * strength,
       duration: 0.5 * speed,
-      ease: 'sine.inOut',
+      ease: BREATHE,
     }).to(tile.s, {
       light: 0,
       rim: 0,
@@ -139,7 +140,7 @@ export const TileAnimations = {
       lift: 0,
       scale: REST_SCALE,
       duration: 0.85 * speed,
-      ease: 'sine.inOut',
+      ease: BREATHE,
     });
     return tl;
   },

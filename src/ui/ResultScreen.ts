@@ -6,6 +6,7 @@ import { levelFromXp, type AfterRun } from '../progress/Progression';
 import { h, icon, onPress } from './dom';
 import { formatMs, formatNumber, formatPercent, t, tf, tk } from './i18n';
 import { badgeMedal, MODE_ICON, modeName, progressBar } from './parts';
+import { SETTLE } from './motion';
 
 /** End-of-run card: score, the run's numbers, records, XP gained and new badges. */
 export class ResultScreen {
@@ -82,7 +83,7 @@ export class ResultScreen {
       .to(st, {
         r: after.level > before.level ? 1 : after.into / after.need,
         duration: 0.8,
-        ease: 'power2.out',
+        ease: SETTLE,
         onUpdate: () => this.xpBar.set(st.r),
       })
       .add(() => {
@@ -90,7 +91,7 @@ export class ResultScreen {
           this.xpLabel.textContent = tf('playerLevel', { n: after.level });
           this.xpWrap.classList.add('levelup');
           this.xpBar.set(0);
-          gsap.to(st, { r: after.into / after.need, duration: 0.6, ease: 'power2.out', onUpdate: () => this.xpBar.set(st.r) });
+          gsap.to(st, { r: after.into / after.need, duration: 0.6, ease: SETTLE, onUpdate: () => this.xpBar.set(st.r) });
         }
       });
     this.xpWrap.classList.remove('levelup');
@@ -110,7 +111,7 @@ export class ResultScreen {
       v: run.score,
       duration: Math.min(1.4, 0.4 + run.score / 1500),
       delay: 0.35,
-      ease: 'power2.out',
+      ease: SETTLE,
       overwrite: true,
       onUpdate: () => {
         this.scoreEl.textContent = formatNumber(this.shown.v);

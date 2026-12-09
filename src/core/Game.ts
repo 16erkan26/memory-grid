@@ -18,6 +18,8 @@ import { levelConfig, MODES, type LevelConfig, type ModeId, type PracticeConfig 
 import { afterRun, isUnlocked, levelFromXp, rewardLevel, startup, type ProgressEvent } from '../progress/Progression';
 import { PracticeSheet } from '../ui/PracticeSheet';
 import { InstallManager } from './InstallManager';
+import { chapterDef, chapterFor, rgbArr, ZEN_END_CHAPTER } from '../config/chapters';
+import { ChapterOverlay } from '../ui/ChapterOverlay';
 import { AppShell, type TabId } from '../ui/AppShell';
 import { HomePage } from '../ui/pages/HomePage';
 import { StatsPage } from '../ui/pages/StatsPage';
@@ -33,6 +35,8 @@ import { DevOverlay } from '../ui/DevOverlay';
 import { Sheet } from '../ui/Sheet';
 import { h, icon, onPress } from '../ui/dom';
 import { applyI18n, setLang, t, tf, tk } from '../ui/i18n';
+import { BREATHE, SETTLE, SPRING } from '../ui/motion';
+import { modeName as modeNameOf } from '../ui/parts';
 
 type ScreenId = 'menu' | 'game' | 'result';
 
@@ -52,7 +56,7 @@ export class Game {
   readonly assets = new AssetManager();
   readonly save = new SaveManager();
   readonly audio = new AudioManager(this.save.settings.sound);
-  readonly haptics = new Haptics(this.save.settings.haptics);
+  readonly haptics = new Haptics(this.save.settings.haptics, (k) => this.audio.thump(k));
   grid!: GridManager;
   lighting!: Lighting;
   particles!: Particles;
@@ -69,6 +73,7 @@ export class Game {
   practiceSheet!: PracticeSheet;
   readonly installer = new InstallManager();
   inbox!: InboxSheet;
+  chapterOverlay!: ChapterOverlay;
   toasts!: Toasts;
   pause!: Sheet;
   devOverlay!: DevOverlay;
@@ -79,7 +84,7 @@ export class Game {
   private finishBtn!: HTMLButtonElement;
   private layoutQueued = false;
   private readonly camera = { x: 0, y: 0 };
-  private cameraTween: gsap.core.Tween | null = null;
+  private cameraTween: gsap.core.Animation | null = null;
   private lowFpsSeconds = 0;
   private perfTimer = 0;
   private transitionUntil = 0;
@@ -115,6 +120,7 @@ export class Game {
     // --- Rules -------------------------------------------------------------------
     this.controller = new GameController(this.grid, this.controllerHooks(), () => this.loop.time);
     this.controller.slowReplay = st.slowReplay;
+    this.controller.assist = st.assist;
     this.grid.onTileTap = (i) => this.onTileTap(i);
     this.grid.onInputChange = (on) => this.hud?.setInputEnabled(on);
 
@@ -147,6 +153,12 @@ export class Game {
       },
       hideInstall: () => {
         this.applySettings({ installHidden: true });
+        this.home.render();
+      },
+      pickChapter: (id) => {
+        this.audio.uiTap();
+        this.haptics.light();
+        this.applySettings({ chapter: id });
         this.home.render();
       },
       openSettings: () => this.openSettings(),
@@ -215,6 +227,7 @@ export class Game {
     this.inbox = new InboxSheet(this.save);
     this.inbox.sheet.onClose = () => this.home.render();
     this.toasts = new Toasts();
+    this.chapterOverlay = new ChapterOverlay();
     this.pause = this.buildPauseSheet();
     this.devOverlay = new DevOverlay(this.loop.perf, () => {
       const r = this.renderer;
@@ -231,18 +244,24 @@ export class Game {
       this.settings.sheet.el,
       this.pause.el,
       this.toasts.el,
+      this.chapterOverlay.el,
       this.devOverlay.el,
     );
     applyI18n(document);
     this.devOverlay.setVisible(st.showFps);
     this.applyMotion();
     this.audio.setPack(st.soundPack);
+    this.audio.setVolume(st.volume);
+    this.hud.assist = st.assist;
+    this.applyChapter();
     document.documentElement.classList.toggle('text-large', st.textSize === 'large');
     this.installer.onChange = () => this.refreshInstall();
     this.refreshInstall();
 
     // --- Layout & lifecycle --------------------------------------------------------
     this.installLifecycle();
+    this.installKeyboard();
+    Sheet.onToggle = (open) => this.audio.whoosh(open);
     this.home.scroller.addEventListener('scroll', () => this.placeHomeGrid(), { passive: true });
     this.layout();
 
@@ -343,6 +362,7 @@ export class Game {
       finish: st.finish,
     });
     this.lighting.setScene(th.scene);
+    if (this.save) this.applyChapterTint();
     this.renderer.setBackground(parseInt(th.css.bg.slice(1), 16));
     for (const tile of this.grid.tiles) tile.restyle();
     if (rebuild) this.layout();
@@ -448,7 +468,7 @@ export class Game {
     this.cameraTween?.kill();
     this.camera.x = this.grid.camera.x;
     this.camera.y = this.grid.camera.y;
-    this.cameraTween = gsap.to(this.camera, { x, y, duration: this.transition, ease: 'power3.inOut' });
+    this.cameraTween = gsap.to(this.camera, { x, y, duration: this.transition, ease: BREATHE });
   }
 
   /** The board is only shown on the Home tab and in the game. */
@@ -460,7 +480,7 @@ export class Game {
     gsap.to(this.grid.root, {
       alpha: on ? 1 : 0,
       duration: 0.25,
-      ease: 'sine.out',
+      ease: SETTLE,
       onUpdate: () => (this.forceRenderFrames = 1),
       onComplete: () => {
         if (!on) this.grid.root.visible = false;
@@ -502,6 +522,13 @@ export class Game {
 
   private play(m: ModeId, resume: SavedRun | null = null): void {
     if (this.screen !== 'menu') return;
+    // Chapter-locked modes (Deep Ghost) cannot start before their chapter.
+    const need = MODES[m].chapter ?? 0;
+    if (need > this.chapterReached) {
+      this.toasts.show('lock', modeNameOf(m), tf('modeLockedChapter', { n: need, name: tk(`chapter_${chapterDef(need).key}`) }), 'accent', 0);
+      if (this.mode === m) this.selectMode('classic');
+      return;
+    }
     if (this.mode !== m) {
       this.mode = m;
       this.save.updateSettings({ mode: m });
@@ -518,8 +545,10 @@ export class Game {
     this.grid.resetAll();
     this.screen = 'game';
     this.controller.practice = { ...this.save.settings.practice };
+    this.controller.zen.endgame = this.chapterReached >= ZEN_END_CHAPTER;
+    this.controller.zen.length = 3;
     this.hud.practiceOrder = this.save.settings.practice.order;
-    this.setBoardSize(levelConfig(m, resume?.level ?? 1, this.controller.practice).size);
+    this.setBoardSize(levelConfig(m, resume?.level ?? 1, this.controller.practice, this.controller.zen).size);
     this.hud.reset(m, MODES[m].lives, this.save.modeStats(m).best);
     this.pushGameHistory();
     if (resume) {
@@ -532,7 +561,9 @@ export class Game {
     this.easeCamera(0, 0);
     this.moveGridTo(this.hud.slot);
     this.lighting.setEnergy(0.55);
+    this.lighting.setStreak(0);
     this.audio.gameStart();
+    this.ambient(true);
     this.controller.start(m, this.transition + 0.2, resume);
   }
 
@@ -541,10 +572,12 @@ export class Game {
     this.audio.uiTap();
     this.result.hide();
     this.screen = 'game';
-    this.setBoardSize(levelConfig(this.mode, 1, this.controller.practice).size);
+    this.setBoardSize(levelConfig(this.mode, 1, this.controller.practice, { length: 3, endgame: this.controller.zen.endgame }).size);
     this.hud.reset(this.mode, MODES[this.mode].lives, this.save.modeStats(this.mode).best);
     this.particles.clear();
+    this.lighting.setStreak(0);
     this.audio.gameStart();
+    this.ambient(true);
     this.controller.start(this.mode, 0.6);
   }
 
@@ -555,8 +588,9 @@ export class Game {
     this.save.clearRun(this.mode);
     this.particles.clear();
     this.controller.abort();
-    this.setBoardSize(levelConfig(this.mode, 1, this.controller.practice).size);
+    this.setBoardSize(levelConfig(this.mode, 1, this.controller.practice, { length: 3, endgame: this.controller.zen.endgame }).size);
     this.hud.reset(this.mode, MODES[this.mode].lives, this.save.modeStats(this.mode).best);
+    this.lighting.setStreak(0);
     this.audio.gameStart();
     this.controller.start(this.mode, 0.5);
   }
@@ -570,6 +604,9 @@ export class Game {
     this.particles.clear();
     this.hud.leave();
     this.hud.setTimer(null, 1);
+    this.ambient(false);
+    this.setGhostDim(false);
+    this.lighting.setStreak(0);
     this.screen = 'menu';
     this.setBoardSize(this.mode === 'practice' ? this.save.settings.practice.size : 4);
     this.shell.show();
@@ -610,6 +647,29 @@ export class Game {
       for (const s of [this.settings.sheet, this.modeSheet.sheet, this.practiceSheet.sheet, this.inbox.sheet]) s.hide();
     }
   };
+
+  /**
+   * Full keyboard play: Tab moves through the UI; arrows step onto the board and move
+   * between tiles (Enter / Space pick); Esc pauses, resumes, or goes back.
+   */
+  private installKeyboard(): void {
+    window.addEventListener('keydown', (e) => {
+      if (e.defaultPrevented || e.altKey || e.metaKey || e.ctrlKey) return;
+      if (this.chapterOverlay.isOpen) return;
+      if (e.key === 'Escape') {
+        if (this.screen === 'game') {
+          e.preventDefault();
+          if (this.pause.isOpen) this.pause.hide();
+          else this.openPause();
+        } else if (this.screen === 'result') {
+          e.preventDefault();
+          this.toMenu();
+        }
+        return;
+      }
+      if (this.screen === 'game' && !this.pause.isOpen && e.key.startsWith('Arrow') && this.hud.focusBoard()) e.preventDefault();
+    });
+  }
 
   private onTileTap(i: number): void {
     if (this.screen === 'game') this.controller.handleTap(i);
@@ -683,19 +743,23 @@ export class Game {
             break;
           case Phase.Input: {
             this.hud.setStatus('yourTurn');
+            if (this.controller.ghost) this.setGhostDim(true);
             const c = this.controller.targetColor;
             if (c !== null) this.hud.setColorTarget(c);
             break;
           }
           case Phase.Showing:
+            this.setGhostDim(false);
             this.hud.setStatus('watch');
             this.hud.setColorTarget(null);
             break;
           case Phase.LevelComplete:
+            this.setGhostDim(false);
             this.hud.setStatus('perfect', 'good');
             this.hud.setTimer(null, 1);
             break;
           case Phase.Failed:
+            this.setGhostDim(false);
             this.hud.setStatus('missed', 'bad');
             this.hud.setTimer(null, 1);
             break;
@@ -736,6 +800,7 @@ export class Game {
         this.hud.setScore(s.score, pts);
         this.hud.setDots(s.sequenceLength, s.progress);
         this.hud.setStreak(s.streak);
+        this.lighting.setStreak(Math.min(1, s.streak / 20));
       },
       onWrong: (_tile: number, expected: number, s: Session, timeout: boolean) => {
         this.hud.setLives(s.lives, true);
@@ -744,6 +809,8 @@ export class Game {
         this.audio.wrong();
         this.haptics.wrong();
         this.lighting.flash(FX_COLORS.error, 1, 1.1);
+        this.lighting.setStreak(0);
+        this.hud.aberration();
         this.hud.setDots(s.sequenceLength, s.progress, s.progress);
         this.hud.setStreak(s.streak);
       },
@@ -754,8 +821,10 @@ export class Game {
         const c = this.grid.root.position;
         const half = (this.grid.extent / 2) * this.grid.screenScale;
         const n = this.particleCount(40);
-        if (n >= 4) this.particles.outline(c.x, c.y, half, FX_COLORS.success, n, 70);
+        if (n >= 4) this.particles.outline(c.x, c.y, half, this.chapterColor, n, 70);
         this.hud.setScore(s.score, bonus);
+        this.hud.bloom();
+        this.tiltBoard();
       },
       onGameOver: (run: RunSummary) => this.gameOver(run),
     };
@@ -770,8 +839,85 @@ export class Game {
     const newRecord = rec.newBestScore && rec.previousBest > 0 && !MODES[run.mode].casual;
     const prog = afterRun(this.save, run, newRecord, dailyDone, day ?? this.controller.challengeDay);
     this.screen = 'result';
+    this.ambient(false);
+    this.setGhostDim(false);
+    this.lighting.setStreak(0);
     this.result.show(run, rec, this.save.modeStats(run.mode), prog, xpBefore);
     this.celebrate(prog.events);
+    // A new chapter: a rare, celebratory screen with its glass medallion.
+    const reached = this.chapterReached;
+    if (reached > this.save.profile.chapterSeen) {
+      this.save.markChapterSeen(reached);
+      // Follow the newest light automatically unless the player pinned an older one.
+      if (this.save.settings.chapter === 0) this.applyChapter();
+      gsap.delayedCall(1.6, () => {
+        if (this.screen !== 'result') return;
+        this.audio.levelUp(4);
+        this.haptics.levelUp();
+        this.chapterOverlay.show(chapterDef(reached));
+      });
+    }
+  }
+
+  // ----------------------------------------------------------------------------------
+  // Chapters, ambient, feel
+  // ----------------------------------------------------------------------------------
+
+  /** Highest chapter unlocked by cleared rounds. */
+  get chapterReached(): number {
+    return chapterFor(this.save.profile.rounds);
+  }
+
+  /** Chapter whose light is shown: the player's pick, else the newest one. */
+  get chapterActive(): number {
+    const pick = this.save.settings.chapter;
+    return pick > 0 && pick <= this.chapterReached ? pick : this.chapterReached;
+  }
+
+  get chapterColor(): number {
+    return chapterDef(this.chapterActive).color;
+  }
+
+  private applyChapterTint(): void {
+    const c = chapterDef(this.chapterActive);
+    // Chapter 1 is the brand mint: the theme's own light stays untouched there.
+    this.lighting.setTint(c.id === 1 ? null : rgbArr(c.color), 0.6);
+    document.documentElement.style.setProperty('--chapter', `#${c.color.toString(16).padStart(6, '0')}`);
+  }
+
+  private applyChapter(): void {
+    this.applyChapterTint();
+    this.forceRenderFrames = 2;
+  }
+
+  /** Ambient drone while playing (off with sound, the setting, or reduced motion). */
+  private ambient(on: boolean): void {
+    const st = this.save.settings;
+    this.audio.setAmbient(on && st.music && !st.reduceMotion, this.chapterReached);
+  }
+
+  /** Ghost modes: the board sinks into shadow while the player recalls. */
+  private setGhostDim(on: boolean): void {
+    if (!this.grid) return;
+    const target = on ? 0.7 : 1;
+    if (this.grid.root.alpha === target && !gsap.isTweening(this.grid.root)) return;
+    gsap.to(this.grid.root, {
+      alpha: target,
+      duration: on ? 0.48 : 0.32,
+      ease: SETTLE,
+      overwrite: 'auto',
+      onUpdate: () => (this.forceRenderFrames = 1),
+    });
+  }
+
+  /** Level complete: the board tilts up a few degrees and settles back. */
+  private tiltBoard(): void {
+    if (this.save.settings.reduceMotion) return;
+    this.cameraTween?.kill();
+    this.cameraTween = gsap
+      .timeline()
+      .to(this.camera, { y: 0.32, duration: 0.32, ease: SETTLE })
+      .to(this.camera, { y: 0, duration: 0.6, ease: SPRING }, 0.5);
   }
 
   /** Toasts, a reward sound and a haptic for badges, quests, level-ups and unlocks. */
@@ -836,6 +982,13 @@ export class Game {
     if (patch.intensity !== undefined || patch.reduceMotion !== undefined) this.applyMotion();
     if (patch.showFps !== undefined) this.devOverlay.setVisible(patch.showFps);
     if (patch.slowReplay !== undefined) this.controller.slowReplay = patch.slowReplay;
+    if (patch.volume !== undefined) this.audio.setVolume(patch.volume);
+    if (patch.music !== undefined || patch.reduceMotion !== undefined || patch.sound !== undefined) this.ambient(this.screen === 'game');
+    if (patch.assist !== undefined) {
+      this.controller.assist = patch.assist;
+      this.hud.assist = patch.assist;
+    }
+    if (patch.chapter !== undefined) this.applyChapter();
     if (patch.textSize !== undefined) {
       document.documentElement.classList.toggle('text-large', patch.textSize === 'large');
       this.queueLayout();

@@ -3,6 +3,7 @@ import { gsap } from 'gsap';
 import type { AssetManager } from '../core/AssetManager';
 import { Tile, type TileLayers } from './Tile';
 import { TileAnimations } from './TileAnimations';
+import { BREATHE } from '../ui/motion';
 
 /** Largest board (6×6); tiles beyond the current size stay hidden and inert. */
 export const MAX_COLS = 6;
@@ -159,7 +160,7 @@ export class GridManager {
     this.placementTween = gsap.to(this.placement, {
       ...target,
       duration,
-      ease: 'power3.inOut',
+      ease: BREATHE,
       onUpdate: () => this.applyPlacement(),
     });
   }

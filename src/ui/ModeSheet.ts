@@ -32,7 +32,10 @@ export class ModeSheet {
       { class: 'mode-facts' },
       fact('flame', def.lives === 0 ? t('unlimitedLives') : def.lives === 1 ? t('oneLife') : tf('livesN', { n: def.lives })),
       fact('star', def.finalLevel ? tf('levelsN', { n: def.finalLevel }) : t('unlimited')),
-      fact('grid', m === 'grow' ? t('boardGrows') : '4×4'),
+      fact('grid', m === 'grow' ? t('boardGrows') : def.id === 'precision' || def.ghost ? '2×2 → 5×5' : def.adaptive ? '2×2 → 5×5+' : '4×4'),
+      def.tapLimit ? fact('timer', t('tapClock')) : null,
+      def.ghost ? fact('eye', t('shownOnce')) : null,
+      def.adaptive ? fact('zen', t('adaptiveLen')) : null,
     );
     const cell = (label: string, value: string): HTMLElement => h('div', { class: 'result-cell' }, h('dt', {}, label), h('dd', {}, value));
     const grid = h(

@@ -1,10 +1,13 @@
 import { gsap } from 'gsap';
 import type { GridManager } from '../grid/GridManager';
 import { TileAnimations } from '../grid/TileAnimations';
-import { COLOR_SET, dailySeed, dayKey, defaultPractice, levelConfig, MODES, mulberry32, type LevelConfig, type ModeDef, type ModeId, type PracticeConfig } from '../config/modes';
+import { COLOR_SET, ZEN_MIN, zenMax, dailySeed, dayKey, defaultPractice, levelConfig, MODES, mulberry32, type LevelConfig, type ModeDef, type ModeId, type PracticeConfig } from '../config/modes';
 import { createSession, Phase, type RunSummary, type SavedRun, type Session } from './GameState';
 import { ScoreManager } from './ScoreManager';
 import { SequenceEngine } from './SequenceEngine';
+
+/** Colour-blind assist: one shape per colour of the Colour mode (blue, orange, pink, yellow). */
+export const ASSIST_SHAPES = ['●', '▲', '■', '◆'] as const;
 
 /** Everything outside the rules (audio, UI, effects, haptics, saving) plugs in here. */
 export interface ControllerHooks {
@@ -59,6 +62,10 @@ export class GameController {
   practice: PracticeConfig = defaultPractice();
   /** After a mistake, show the same sequence again more slowly. */
   slowReplay = true;
+  /** Colour-blind assist: marks and shapes on lit tiles in addition to colour. */
+  assist = false;
+  /** Zen: current adaptive sequence length, and whether the 6×6 endgame is unlocked. */
+  readonly zen = { length: 3, endgame: false };
   private cfg: LevelConfig = levelConfig('classic', 1);
   private pending: gsap.core.Tween[] = [];
   private timer: gsap.core.Tween | null = null;
@@ -103,6 +110,11 @@ export class GameController {
     return this.mode.order === 'color' ? this.target : null;
   }
 
+  /** Ghost modes: the board is dimmed while the player recalls. */
+  get ghost(): boolean {
+    return this.mode.ghost === true;
+  }
+
   get unlimited(): boolean {
     return this.mode.lives === 0;
   }
@@ -119,7 +131,7 @@ export class GameController {
     return this.day;
   }
 
-  /** Timed mode: seconds left to answer, or null when no clock is running. */
+  /** Timed / Precision: seconds left to answer, or null when no clock is running. */
   get timeLeft(): number | null {
     if (!this.cfg.timeLimit || this.phase !== Phase.Input) return null;
     return Math.max(0, this.cfg.timeLimit - (this.clock() - this.inputStartedAt));
@@ -155,11 +167,12 @@ export class GameController {
     this.abort();
     this.mode = MODES[modeId];
     this.day = dayKey();
-    this.cfg = levelConfig(modeId, resume?.level ?? 1, this.practice);
+    this.cfg = levelConfig(modeId, resume?.level ?? 1, this.practice, this.zen);
     Object.assign(this.session, createSession(modeId, this.mode.lives));
     this.engine.resetHistory();
     this.sequence = [];
     this.levelsCleared = 0;
+    this.zen.length = 3;
     this.startedAt = this.clock();
     if (resume && this.mode.resumable) {
       const s = this.session;
@@ -277,14 +290,14 @@ export class GameController {
   }
 
   /** Start a round. With `replay` the same sequence is shown again (retry after a lost life). */
-  private beginRound(replay = false): void {
+  private beginRound(replay = false, keepMistake = false): void {
     const s = this.session;
-    this.cfg = levelConfig(this.mode.id, s.level, this.practice);
+    this.cfg = levelConfig(this.mode.id, s.level, this.practice, this.zen);
     if (this.cfg.size !== this.grid.cols) this.hooks.onBoardSize(this.cfg.size);
     if (!replay || this.sequence.length === 0) this.buildSequence();
     this.expected = this.buildExpected();
     this.found.clear();
-    if (!replay) this.hadMistakeThisLevel = false;
+    if (!replay && !keepMistake) this.hadMistakeThisLevel = false;
     this.checkpoint();
     s.sequenceLength = this.expected.length;
     s.progress = 0;
@@ -300,7 +313,7 @@ export class GameController {
       onOpen: (tile: number, step: number) => {
         // Visual mode shows positions only: no order numbers. Colour mode shows colours only.
         const view = this.grid.tiles[tile];
-        view.setNumber(this.mode.order === 'set' || color ? null : step + 1);
+        view.setNumber(this.mode.order === 'set' ? (this.assist ? '●' : null) : color ? (this.assist ? ASSIST_SHAPES[this.colors[step]] : null) : step + 1);
         TileAnimations.open(view, Math.min(0.3, cfg.show * 0.6));
         if (color) {
           view.tintColor = COLOR_SET[this.colors[step]];
@@ -320,9 +333,14 @@ export class GameController {
   }
 
   private beginInput(): void {
-    this.inputStartedAt = this.clock();
-    this.lastActionAt = this.inputStartedAt;
+    this.lastActionAt = this.clock();
     this.setPhase(Phase.Input);
+    this.startClock();
+  }
+
+  /** (Re)start the answer clock: per level in Timed mode, per tap in Precision mode. */
+  private startClock(): void {
+    this.inputStartedAt = this.clock();
     if (this.cfg.timeLimit > 0) {
       this.stopTimer();
       this.timer = gsap.delayedCall(this.cfg.timeLimit, () => {
@@ -362,7 +380,7 @@ export class GameController {
       const view = this.grid.tiles[tile];
       if (set) {
         this.found.add(tile);
-        view.setNumber(null);
+        view.setNumber(this.assist ? '✓' : null);
         TileAnimations.hold(view);
       } else {
         // Show the tile's own order number (the shown order, also in Reverse mode).
@@ -375,6 +393,7 @@ export class GameController {
       }
       this.hooks.onCorrect(tile, pts, s);
       if (s.progress >= (set ? this.sequence.length : this.expected.length)) this.completeLevel();
+      else if (this.mode.tapLimit) this.startClock();
       return;
     }
     this.fail(tile, false);
@@ -402,7 +421,7 @@ export class GameController {
     this.hadMistakeThisLevel = true;
     this.setPhase(Phase.Failed);
     if (tile >= 0) {
-      this.grid.tiles[tile].setNumber(null);
+      this.grid.tiles[tile].setNumber(this.assist ? '✕' : null);
       TileAnimations.error(this.grid.tiles[tile]);
     }
     // Gently reveal where the player should have tapped.
@@ -431,11 +450,16 @@ export class GameController {
     }
   }
 
-  /** Same level, same tiles, one life fewer. */
+  /**
+   * Same level, same tiles, one life fewer. Ghost modes never show a sequence twice, and
+   * Zen adapts: both continue with a fresh sequence (Zen one tile shorter).
+   */
   private retryRound(): void {
     for (const t of this.grid.tiles) TileAnimations.close(t, 0.35);
     this.hooks.onRetry(this.session);
-    this.later(0.9, () => this.beginRound(true));
+    const fresh = this.mode.ghost === true || this.mode.adaptive === true;
+    if (this.mode.adaptive) this.zen.length = Math.max(ZEN_MIN, this.zen.length - 1);
+    this.later(0.9, () => (fresh ? this.beginRound(false, true) : this.beginRound(true)));
   }
 
   private completeLevel(): void {
@@ -457,6 +481,7 @@ export class GameController {
     this.later(1.0, () => {
       for (const t of this.grid.tiles) if (t.s.light > 0.01) TileAnimations.close(t, 0.3);
       s.level++;
+      if (this.mode.adaptive) this.zen.length = Math.min(zenMax(this.zen.endgame), this.zen.length + 1);
       this.beginRound();
     });
   }
