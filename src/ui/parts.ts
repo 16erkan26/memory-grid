@@ -9,6 +9,11 @@ export const MODE_ICON: Record<ModeId, string> = {
   endless: 'infinity',
   visual: 'eye',
   daily: 'calendar',
+  mirror: 'mirror',
+  color: 'palette',
+  grow: 'grow',
+  relax: 'relax',
+  practice: 'practice',
 };
 
 export const BADGE_ICON: Record<string, string> = {
@@ -24,6 +29,8 @@ export const BADGE_ICON: Record<string, string> = {
   streak_30: 'flame',
   flawless: 'bolt',
   record_breaker: 'trophy',
+  grid_master: 'grow',
+  practice_50: 'practice',
 };
 
 export const modeName = (m: ModeId): string => tk(`mode_${m}`);

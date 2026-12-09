@@ -15,16 +15,20 @@ const mtof = (m: number): number => 440 * Math.pow(2, (m - 69) / 12);
 
 type Ctx = AudioContext;
 
-export type SoundPack = 'soft' | 'glass' | 'wood';
+export type SoundPack = 'soft' | 'glass' | 'wood' | 'piano' | 'crystal';
 
 /** Voice of each sound pack: all short and soft, none of them shrill. */
-const PACKS: Record<SoundPack, { wave: OscillatorType; partial: number; partialAmp: number; decay: number; cutoff: number; octave: number }> = {
+const PACKS: Record<SoundPack, { wave: OscillatorType; partial: number; partialAmp: number; decay: number; cutoff: number; octave: number; third?: number; thirdAmp?: number }> = {
   // Felt mallet on a wooden key (the original voice).
   soft: { wave: 'sine', partial: 2, partialAmp: 0.3, decay: 1, cutoff: 1700, octave: 1 },
   // Small glass bell: inharmonic partial, a little longer ring, still filtered.
   glass: { wave: 'sine', partial: 2.76, partialAmp: 0.14, decay: 1.6, cutoff: 2300, octave: 1 },
   // Hollow wood block: an octave lower, very short and dry.
   wood: { wave: 'triangle', partial: 3, partialAmp: 0.12, decay: 0.7, cutoff: 1200, octave: 0.5 },
+  // Soft upright piano: harmonic partials 2 and 3, a longer, warm decay.
+  piano: { wave: 'triangle', partial: 2, partialAmp: 0.22, decay: 2.1, cutoff: 2000, octave: 1, third: 3, thirdAmp: 0.08 },
+  // Crystal: a pure tone with a faint high inharmonic shimmer, kept well filtered.
+  crystal: { wave: 'sine', partial: 4.07, partialAmp: 0.07, decay: 2.4, cutoff: 2800, octave: 1, third: 2, thirdAmp: 0.12 },
 };
 
 export class AudioManager {
@@ -232,6 +236,7 @@ export class AudioManager {
       [1, 1, decay],
       [pk.partial, pk.partialAmp, decay * 0.45], // overtone that dies away first
     ];
+    if (pk.third) voices.push([pk.third, pk.thirdAmp ?? 0.1, decay * 0.3]);
     for (const [ratio, amp, d] of voices) {
       const o = ctx.createOscillator();
       o.type = ratio === 1 ? pk.wave : 'sine';
@@ -251,8 +256,13 @@ export class AudioManager {
     return ctx ? ctx.currentTime + 0.001 : null;
   }
 
+  /** Tiles on the current board (pitches are spread over the same scale for every size). */
+  boardTiles = 16;
+
   private pitch(tile: number): number {
-    return mtof(TILE_MIDI[tile % TILE_MIDI.length]);
+    const n = Math.max(1, this.boardTiles);
+    const i = Math.min(TILE_MIDI.length - 1, Math.floor((tile * TILE_MIDI.length) / n));
+    return mtof(TILE_MIDI[i]);
   }
 
   /** Each tile has its own pitch. */
@@ -269,13 +279,19 @@ export class AudioManager {
     this.tick(this.pitch(tile) * 0.75, t, 0.05, 0.05, 0);
   }
 
-  /** The tile's own tick followed by a soft fifth above. */
-  correct(tile: number): void {
+  /**
+   * The tile's own tick followed by a soft answer note. The answer climbs a major scale
+   * as the streak of correct picks grows (one step every 3 picks, up to an octave), so a
+   * long streak is heard as a gently rising line.
+   */
+  correct(tile: number, streak = 0): void {
     const t = this.now();
     if (t === null) return;
     const f = this.pitch(tile);
+    const steps = [0, 2, 4, 5, 7, 9, 11, 12];
+    const up = steps[Math.min(steps.length - 1, Math.floor(Math.max(0, streak - 1) / 3))];
     this.tick(f, t, 0.38, 0.14);
-    this.tick(f * 1.5, t + 0.06, 0.18, 0.12);
+    this.tick(f * 1.5 * Math.pow(2, up / 12), t + 0.06, 0.18, 0.12);
   }
 
   /** A low, rounded "bonk" that sinks — clear, but never harsh. */
@@ -310,11 +326,18 @@ export class AudioManager {
     }
   }
 
-  /** Three quick rising ticks. */
-  levelUp(): void {
+  /**
+   * Level complete: a short four-note phrase. Each level moves it to the next chord of a
+   * I–IV–V–vi cycle, so consecutive levels sound like a small melody, never the same jingle.
+   */
+  levelUp(level = 1): void {
     const t = this.now();
     if (t === null) return;
-    [60, 64, 67].forEach((m, i) => this.tick(mtof(m), t + i * 0.075, 0.3, 0.18));
+    const roots = [60, 65, 67, 57];
+    const r = roots[(Math.max(1, level) - 1) % roots.length];
+    const minor = r === 57;
+    const phrase = [r, r + (minor ? 3 : 4), r + 7, r + 12];
+    phrase.forEach((m, i) => this.tick(mtof(m), t + i * 0.07, i === 3 ? 0.26 : 0.22, i === 3 ? 0.3 : 0.16));
   }
 
   /** Two soft ticks: "ready, go". */

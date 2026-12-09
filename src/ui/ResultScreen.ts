@@ -1,3 +1,4 @@
+import { MODES } from '../config/modes';
 import { gsap } from 'gsap';
 import type { RunSummary } from '../game/GameState';
 import type { ModeStats, RecordResult } from '../storage/SaveManager';
@@ -55,7 +56,7 @@ export class ResultScreen {
 
   show(run: RunSummary, rec: RecordResult, ms: Readonly<ModeStats>, prog: AfterRun, xpBefore: number): void {
     this.modeEl.replaceChildren(icon(MODE_ICON[run.mode], 14), h('span', {}, modeName(run.mode)));
-    this.titleEl.textContent = t(run.win ? 'challengeDone' : 'gameOver');
+    this.titleEl.textContent = t(run.win ? 'challengeDone' : MODES[run.mode].lives === 0 ? 'sessionDone' : 'gameOver');
     this.card.classList.toggle('win', run.win);
     const picks = run.correct + run.wrong;
     const cell = (label: string, value: string, hl = false): HTMLElement =>

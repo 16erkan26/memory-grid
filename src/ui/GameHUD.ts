@@ -2,7 +2,7 @@ import { gsap } from 'gsap';
 import { h, icon, onPress } from './dom';
 import { formatNumber, t, tf, tk, type TKey } from './i18n';
 import { MODE_ICON } from './parts';
-import type { ModeId } from '../config/modes';
+import { COLOR_KEYS, COLOR_SET, type ModeId } from '../config/modes';
 
 type DotState = 'pending' | 'done' | 'error';
 
@@ -36,6 +36,14 @@ export class GameHUD {
   private best = 0;
   private mode: ModeId = 'classic';
   private lastTimerSec = -1;
+  private readonly targetEl: HTMLElement;
+  private readonly liveEl: HTMLElement;
+  private readonly srGrid: HTMLElement;
+  private board = 4;
+  /** Practice: the direction the player chose. */
+  practiceOrder: 'forward' | 'reverse' | 'mirror' = 'forward';
+  /** Screen-reader / keyboard tile buttons feed taps here. */
+  onTile: ((i: number) => void) | null = null;
 
   constructor(onPause: () => void) {
     this.levelEl = h('span', { class: 'hud-value' }, '1');
@@ -52,6 +60,12 @@ export class GameHUD {
     this.timerEl = h('div', { class: 'hud-timer', hidden: true }, h('span', { class: 'hud-timer-track' }, this.timerFill), this.timerText);
     const pauseBtn = h('button', { class: 'icon-btn', type: 'button', 'data-i18n-label': 'pause' }, icon('pause', 20));
     this.slot = h('div', { class: 'grid-slot', 'data-slot': 'game' });
+    // Accessible twin of the WebGL board: real buttons (invisible, never hit-tested by
+    // touch) so screen readers and keyboards can play. Taps still go to the canvas.
+    this.srGrid = h('div', { class: 'sr-grid', role: 'group', 'data-i18n-label': 'board' });
+    this.slot.appendChild(this.srGrid);
+    this.targetEl = h('span', { class: 'hud-target', hidden: true });
+    this.liveEl = h('span', { class: 'sr-only', 'aria-live': 'polite', 'aria-atomic': 'true' });
     const scoreWrap = h('div', { class: 'hud-score' }, this.scoreEl, h('span', { class: 'hud-label', 'data-i18n': 'score' }));
     for (let i = 0; i < 4; i++) {
       const p = h('span', { class: 'score-pop' });
@@ -79,7 +93,8 @@ export class GameHUD {
       this.timerEl,
       this.dotsEl,
       this.slot,
-      h('footer', { class: 'hud-foot' }, this.statusEl, this.progressEl),
+      h('footer', { class: 'hud-foot' }, this.targetEl, this.statusEl, this.progressEl),
+      this.liveEl,
     );
     onPress(pauseBtn, onPause);
   }
@@ -97,8 +112,11 @@ export class GameHUD {
     this.bestEl.textContent = best ? formatNumber(best) : '—';
     this.bestEl.classList.remove('beaten');
     this.livesEl.replaceChildren(...Array.from({ length: lives }, () => h('i', { class: 'on' })));
-    this.livesEl.hidden = lives <= 1;
-    this.modeEl.replaceChildren(icon(MODE_ICON[mode], 14), h('span', {}, tk(mode === 'daily' ? 'modeShort_daily' : `mode_${mode}`)));
+    this.livesEl.hidden = lives === 1;
+    this.livesEl.classList.toggle('infinite', lives === 0);
+    if (lives === 0) this.livesEl.replaceChildren(h('b', {}, '∞'));
+    this.setColorTarget(null);
+    this.renderModeChip();
     this.setDots(0, 0);
     this.setLives(lives);
     this.setStatus(null);
@@ -107,6 +125,10 @@ export class GameHUD {
 
   /** Remaining lives as small tiles; the one just lost breaks away. */
   setLives(n: number, animateLoss = false): void {
+    if (this.maxLives === 0) {
+      this.livesEl.setAttribute('aria-label', t('unlimitedLives'));
+      return;
+    }
     const pips = Array.from(this.livesEl.children) as HTMLElement[];
     pips.forEach((p, i) => {
       const on = i < n;
@@ -173,7 +195,7 @@ export class GameHUD {
 
   private renderProgress(): void {
     const [done, total] = this.progress;
-    const show = total > 0 && (this.statusKey === 'yourTurn' || this.statusKey === 'yourTurnReverse' || this.statusKey === 'yourTurnVisual');
+    const show = total > 0 && this.statusKey !== null && this.statusKey.startsWith('yourTurn');
     this.progressEl.textContent = show ? tf('progressText', { done, left: total - done }) : '';
   }
 
@@ -199,10 +221,15 @@ export class GameHUD {
 
   /** Mode-aware guidance line. */
   setStatus(key: TKey | null, tone: 'neutral' | 'good' | 'bad' = 'neutral'): void {
-    if (key === 'watch' && this.mode === 'reverse') key = 'watchReverse';
     if (key === 'watch' && this.mode === 'visual') key = 'watchVisual';
-    if (key === 'yourTurn' && this.mode === 'reverse') key = 'yourTurnReverse';
+    const order = this.mode === 'practice' ? this.practiceOrder : this.mode;
+    if (key === 'watch' && order === 'reverse') key = 'watchReverse';
+    if (key === 'yourTurn' && order === 'reverse') key = 'yourTurnReverse';
+    if (key === 'yourTurn' && order === 'mirror') key = 'yourTurnMirror';
+    if (key === 'watch' && order === 'mirror') key = 'watchMirror';
     if (key === 'yourTurn' && this.mode === 'visual') key = 'yourTurnVisual';
+    if (key === 'watch' && this.mode === 'color') key = 'watchColor';
+    if (key === 'yourTurn' && this.mode === 'color') key = 'yourTurnColor';
     this.statusKey = key;
     this.statusTone = tone;
     this.statusEl.textContent = key ? t(key) : '';
@@ -214,11 +241,62 @@ export class GameHUD {
     this.renderProgress();
   }
 
+  /** Colour mode: show which colour has to be entered (null hides it). */
+  setColorTarget(idx: number | null): void {
+    if (idx === null) {
+      this.targetEl.hidden = true;
+      return;
+    }
+    const name = t(`color_${COLOR_KEYS[idx]}` as TKey);
+    const hex = `#${COLOR_SET[idx].toString(16).padStart(6, '0')}`;
+    this.targetEl.hidden = false;
+    this.targetEl.replaceChildren(h('i', { style: `background:${hex};box-shadow:0 0 12px ${hex}` }), h('span', {}, tf('onlyColor', { color: name })));
+    this.announce(tf('onlyColor', { color: name }));
+  }
+
+  /** Board size (tiles per side): rebuilds the accessible tile buttons. */
+  setBoard(n: number): void {
+    this.board = n;
+    this.srGrid.style.setProperty('--n', String(n));
+    const kids: HTMLElement[] = [];
+    for (let i = 0; i < n * n; i++) {
+      const b = h('button', { type: 'button', tabindex: '-1', 'aria-label': tf('tileLabel', { r: Math.floor(i / n) + 1, c: (i % n) + 1 }) });
+      onPress(b, () => this.onTile?.(i));
+      kids.push(b);
+    }
+    this.srGrid.replaceChildren(...kids);
+    this.renderModeChip();
+  }
+
+  /** Enable the accessible tile buttons while the player may answer. */
+  setInputEnabled(on: boolean): void {
+    for (const b of Array.from(this.srGrid.children) as HTMLButtonElement[]) {
+      b.tabIndex = on ? 0 : -1;
+      b.setAttribute('aria-disabled', String(!on));
+    }
+  }
+
+  /** Polite screen-reader announcement (e.g. each tile of the sequence while it is shown). */
+  announce(text: string): void {
+    this.liveEl.textContent = text;
+  }
+
+  tileName(i: number): string {
+    return tf('tileLabel', { r: Math.floor(i / this.board) + 1, c: (i % this.board) + 1 });
+  }
+
+  private renderModeChip(): void {
+    const name = tk(this.mode === 'daily' ? 'modeShort_daily' : `mode_${this.mode}`);
+    const label = this.mode === 'grow' || this.mode === 'practice' ? `${name} · ${this.board}×${this.board}` : name;
+    this.modeEl.replaceChildren(icon(MODE_ICON[this.mode], 14), h('span', {}, label));
+  }
+
   /** Re-translate dynamic text after a language switch. */
   refreshLang(): void {
     if (this.statusKey) this.statusEl.textContent = t(this.statusKey);
     this.statusEl.dataset.tone = this.statusTone;
-    this.modeEl.lastElementChild!.textContent = tk(this.mode === 'daily' ? 'modeShort_daily' : `mode_${this.mode}`);
+    this.renderModeChip();
+    this.setBoard(this.board);
     this.renderProgress();
   }
 

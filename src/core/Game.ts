@@ -4,7 +4,7 @@ import { AssetManager } from './AssetManager';
 import { GameLoop } from './GameLoop';
 import { Renderer } from './Renderer';
 import { GridManager, type Rect } from '../grid/GridManager';
-import { FX_COLORS, MOTION } from '../grid/TileAnimations';
+import { FX_COLORS, MOTION, TileAnimations } from '../grid/TileAnimations';
 import { TILE_LOOK } from '../grid/Tile';
 import { Lighting } from '../effects/Lighting';
 import { Particles } from '../effects/Particles';
@@ -14,8 +14,10 @@ import { AudioManager } from '../audio/AudioManager';
 import { Haptics } from '../audio/Haptics';
 import { SaveManager, type Settings } from '../storage/SaveManager';
 import { applyThemeCss, THEMES } from '../config/themes';
-import { MODES, type LevelConfig, type ModeId } from '../config/modes';
-import { afterRun, isUnlocked, levelFromXp, startup, type ProgressEvent } from '../progress/Progression';
+import { levelConfig, MODES, type LevelConfig, type ModeId, type PracticeConfig } from '../config/modes';
+import { afterRun, isUnlocked, levelFromXp, rewardLevel, startup, type ProgressEvent } from '../progress/Progression';
+import { PracticeSheet } from '../ui/PracticeSheet';
+import { InstallManager } from './InstallManager';
 import { AppShell, type TabId } from '../ui/AppShell';
 import { HomePage } from '../ui/pages/HomePage';
 import { StatsPage } from '../ui/pages/StatsPage';
@@ -64,6 +66,8 @@ export class Game {
   result!: ResultScreen;
   settings!: SettingsPanel;
   modeSheet!: ModeSheet;
+  practiceSheet!: PracticeSheet;
+  readonly installer = new InstallManager();
   inbox!: InboxSheet;
   toasts!: Toasts;
   pause!: Sheet;
@@ -72,6 +76,7 @@ export class Game {
   mode: ModeId = 'classic';
 
   private host!: HTMLElement;
+  private finishBtn!: HTMLButtonElement;
   private layoutQueued = false;
   private readonly camera = { x: 0, y: 0 };
   private cameraTween: gsap.core.Tween | null = null;
@@ -109,7 +114,9 @@ export class Game {
 
     // --- Rules -------------------------------------------------------------------
     this.controller = new GameController(this.grid, this.controllerHooks(), () => this.loop.time);
+    this.controller.slowReplay = st.slowReplay;
     this.grid.onTileTap = (i) => this.onTileTap(i);
+    this.grid.onInputChange = (on) => this.hud?.setInputEnabled(on);
 
     // --- UI ----------------------------------------------------------------------
     this.home = new HomePage(this.grid, this.save, {
@@ -118,7 +125,29 @@ export class Game {
       selectMode: (m) => this.selectMode(m),
       openModeInfo: (m) => {
         this.audio.uiTap();
-        this.modeSheet.open(m);
+        if (m === 'practice') this.practiceSheet.open();
+        else this.modeSheet.open(m);
+      },
+      openPractice: () => {
+        this.audio.uiTap();
+        this.practiceSheet.open();
+      },
+      practiceSize: (n) => {
+        const p = this.save.settings.practice;
+        this.applySettings({ practice: { ...p, size: n as PracticeConfig['size'] } });
+        this.selectMode('practice');
+        this.home.render();
+        this.setBoardSize(n);
+      },
+      setBoard: (n) => {
+        if (this.screen === 'menu') this.setBoardSize(n);
+      },
+      install: () => {
+        void this.installer.prompt().then(() => this.refreshInstall());
+      },
+      hideInstall: () => {
+        this.applySettings({ installHidden: true });
+        this.home.render();
       },
       openSettings: () => this.openSettings(),
       openInbox: () => {
@@ -128,12 +157,22 @@ export class Game {
       goTab: (tab) => this.shell.go(tab),
     });
     this.home.setMode(this.mode);
-    this.statsPage = new StatsPage(this.save);
+    this.statsPage = new StatsPage(this.save, (size) => {
+      // "Practise these tiles": practice on that board with weak-tile focus on.
+      const lvl = levelFromXp(this.save.profile.xp).level;
+      const sz = (rewardLevel('grid', String(size)) <= lvl ? size : 4) as PracticeConfig['size'];
+      this.applySettings({ practice: { ...this.save.settings.practice, size: sz, focus: true } });
+      this.selectMode('practice');
+      this.shell.go('home');
+      this.practiceSheet.open();
+    });
     this.questsPage = new QuestsPage(this.save);
     this.profilePage = new ProfilePage(this.save);
     this.shell = new AppShell({ home: this.home, stats: this.statsPage, quests: this.questsPage, profile: this.profilePage });
     this.shell.onChange = (tab, prev) => this.onTab(tab, prev);
     this.hud = new GameHUD(() => this.openPause());
+    this.hud.onTile = (i) => this.onTileTap(i);
+    this.hud.setBoard(this.grid.cols);
     this.result = new ResultScreen(
       () => this.replay(),
       () => this.toMenu(),
@@ -151,11 +190,27 @@ export class Game {
       autoReduced: () => this.autoReduced,
       hapticsSupported: this.haptics.isSupported,
       storageAvailable: this.save.storageAvailable,
+      install: () => {
+        void this.installer.prompt().then(() => this.refreshInstall());
+      },
     });
     this.modeSheet = new ModeSheet(this.save, (m) => {
       this.selectMode(m);
       if (this.save.run(m)) this.continueRun(m);
       else this.play(m);
+    });
+    this.practiceSheet = new PracticeSheet(this.save, {
+      change: (p) => {
+        this.applySettings({ practice: p });
+        if (this.screen === 'menu') {
+          if (this.mode === 'practice') this.setBoardSize(p.size);
+          this.home.render();
+        }
+      },
+      start: () => {
+        this.selectMode('practice');
+        this.play('practice');
+      },
     });
     this.inbox = new InboxSheet(this.save);
     this.inbox.sheet.onClose = () => this.home.render();
@@ -171,6 +226,7 @@ export class Game {
       this.hud.el,
       this.result.el,
       this.modeSheet.sheet.el,
+      this.practiceSheet.sheet.el,
       this.inbox.sheet.el,
       this.settings.sheet.el,
       this.pause.el,
@@ -181,6 +237,9 @@ export class Game {
     this.devOverlay.setVisible(st.showFps);
     this.applyMotion();
     this.audio.setPack(st.soundPack);
+    document.documentElement.classList.toggle('text-large', st.textSize === 'large');
+    this.installer.onChange = () => this.refreshInstall();
+    this.refreshInstall();
 
     // --- Layout & lifecycle --------------------------------------------------------
     this.installLifecycle();
@@ -336,7 +395,7 @@ export class Game {
     const game = this.slotRect(this.hud.slot);
     const menu = this.slotRect(this.home.slot);
     const box = Math.max(Math.min(game.w, game.h), Math.min(menu.w, menu.h), 120);
-    this.grid.build(GridManager.cellFor(box), this.renderer.resolution);
+    this.grid.build(GridManager.cellFor(box, this.grid.cols), this.renderer.resolution);
     const active = this.slotRect(this.activeSlot());
     this.grid.place(active);
     this.focusLight(active);
@@ -350,6 +409,28 @@ export class Game {
     this.grid.place(r);
     this.focusLight(r, true);
     this.forceRenderFrames = 1;
+  }
+
+  /** Switch the real board to `n` tiles per side (rebuilds the tile layout instantly). */
+  private setBoardSize(n: number): void {
+    if (!this.grid.setSize(n)) return;
+    this.audio.boardTiles = n * n;
+    this.hud.setBoard(n);
+    this.layout();
+    // A short ripple so the new board reads as "grown", not as a glitch.
+    if (!this.save.settings.reduceMotion) {
+      const mid = (n - 1) / 2;
+      this.grid.tiles.forEach((tile, k) => {
+        const ring = Math.max(Math.abs(Math.floor(k / n) - mid), Math.abs((k % n) - mid));
+        gsap.delayedCall(ring * 0.07, () => TileAnimations.shimmer(tile, 0, 0.3, 0.45));
+      });
+    }
+  }
+
+  private refreshInstall(): void {
+    this.home.installState = this.installer.state;
+    this.settings.setInstallState(this.installer.state);
+    if (this.screen === 'menu') this.home.render();
   }
 
   private focusLight(r: Rect, instant = false): void {
@@ -436,7 +517,11 @@ export class Game {
     this.setGridVisible(true);
     this.grid.resetAll();
     this.screen = 'game';
+    this.controller.practice = { ...this.save.settings.practice };
+    this.hud.practiceOrder = this.save.settings.practice.order;
+    this.setBoardSize(levelConfig(m, resume?.level ?? 1, this.controller.practice).size);
     this.hud.reset(m, MODES[m].lives, this.save.modeStats(m).best);
+    this.pushGameHistory();
     if (resume) {
       this.hud.setLevel(resume.level);
       this.hud.setLives(resume.lives);
@@ -456,6 +541,7 @@ export class Game {
     this.audio.uiTap();
     this.result.hide();
     this.screen = 'game';
+    this.setBoardSize(levelConfig(this.mode, 1, this.controller.practice).size);
     this.hud.reset(this.mode, MODES[this.mode].lives, this.save.modeStats(this.mode).best);
     this.particles.clear();
     this.audio.gameStart();
@@ -468,6 +554,8 @@ export class Game {
     this.pause.hide();
     this.save.clearRun(this.mode);
     this.particles.clear();
+    this.controller.abort();
+    this.setBoardSize(levelConfig(this.mode, 1, this.controller.practice).size);
     this.hud.reset(this.mode, MODES[this.mode].lives, this.save.modeStats(this.mode).best);
     this.audio.gameStart();
     this.controller.start(this.mode, 0.5);
@@ -483,6 +571,7 @@ export class Game {
     this.hud.leave();
     this.hud.setTimer(null, 1);
     this.screen = 'menu';
+    this.setBoardSize(this.mode === 'practice' ? this.save.settings.practice.size : 4);
     this.shell.show();
     this.home.enter();
     this.moveGridTo(this.home.slot);
@@ -490,6 +579,37 @@ export class Game {
     this.lighting.setEnergy(1);
     this.updateTabDots();
   }
+
+  /** Practice focus: miss rate of every tile (only tiles with enough data count). */
+  private tileWeights(size: number): number[] | undefined {
+    const st = this.save.tileStats(size);
+    if (!st) return undefined;
+    const w = st.shown.map((n, k) => (n >= 3 ? st.missed[k] / n : 0));
+    return w.some((v) => v > 0) ? w : undefined;
+  }
+
+  /**
+   * Android back button / browser back: during a game it pauses instead of leaving the
+   * page; on the result screen it returns to the menu.
+   */
+  private pushGameHistory(): void {
+    try {
+      if (history.state?.mg !== 'game') history.pushState({ mg: 'game' }, '');
+    } catch {
+      /* history unavailable (file://) */
+    }
+  }
+
+  private onBack = (): void => {
+    if (this.screen === 'game') {
+      if (this.pause.isOpen) this.pause.hide();
+      else this.openPause();
+      this.pushGameHistory();
+    } else if (this.screen === 'result') this.toMenu();
+    else {
+      for (const s of [this.settings.sheet, this.modeSheet.sheet, this.practiceSheet.sheet, this.inbox.sheet]) s.hide();
+    }
+  };
 
   private onTileTap(i: number): void {
     if (this.screen === 'game') this.controller.handleTap(i);
@@ -500,7 +620,19 @@ export class Game {
     const resume = h('button', { class: 'btn btn-primary', type: 'button' }, icon('play', 20), h('span', { 'data-i18n': 'resume' }));
     const restart = h('button', { class: 'btn btn-secondary', type: 'button' }, icon('replay', 20), h('span', { 'data-i18n': 'restart' }));
     const menu = h('button', { class: 'btn btn-secondary', type: 'button' }, icon('home', 20), h('span', { 'data-i18n': 'mainMenu' }));
-    sheet.body.append(h('div', { class: 'pause-actions' }, resume, restart, menu));
+    this.finishBtn = h('button', { class: 'btn btn-secondary', type: 'button', hidden: true }, icon('check', 20), h('span', { 'data-i18n': 'finishSave' }));
+    sheet.body.append(h('div', { class: 'pause-actions' }, resume, this.finishBtn, restart, menu));
+    onPress(this.finishBtn, () => {
+      sheet.onClose = null;
+      sheet.hide();
+      this.loop.setClockPaused(false);
+      this.audio.resume();
+      sheet.onClose = () => {
+        this.loop.setClockPaused(false);
+        this.audio.resume();
+      };
+      this.controller.endRun();
+    });
     onPress(resume, () => sheet.hide());
     onPress(restart, () => this.restart());
     onPress(menu, () => this.toMenu());
@@ -515,6 +647,8 @@ export class Game {
     if (this.screen !== 'game' || this.pause.isOpen) return;
     this.audio.uiTap();
     this.loop.setClockPaused(true);
+    // Unlimited modes end only when the player says so: offer "finish and save".
+    this.finishBtn.hidden = !this.controller.unlimited || this.controller.session.correct + this.controller.session.wrong === 0;
     this.pause.show();
   }
 
@@ -547,11 +681,15 @@ export class Game {
           case Phase.Intro:
             this.hud.setStatus('getReady');
             break;
+          case Phase.Input: {
+            this.hud.setStatus('yourTurn');
+            const c = this.controller.targetColor;
+            if (c !== null) this.hud.setColorTarget(c);
+            break;
+          }
           case Phase.Showing:
             this.hud.setStatus('watch');
-            break;
-          case Phase.Input:
-            this.hud.setStatus('yourTurn');
+            this.hud.setColorTarget(null);
             break;
           case Phase.LevelComplete:
             this.hud.setStatus('perfect', 'good');
@@ -565,18 +703,22 @@ export class Game {
             break;
         }
       },
-      onRoundStart: (cfg: LevelConfig, s: Session) => {
+      onRoundStart: (cfg: LevelConfig, s: Session, seq: readonly number[], replay: boolean) => {
         this.hud.setLevel(s.level);
         this.hud.setLives(s.lives);
-        this.hud.setDots(cfg.count, 0);
+        this.hud.setDots(s.sequenceLength, 0);
+        if (!replay) this.save.noteTiles(cfg.size, seq);
       },
+      onBoardSize: (size: number) => this.setBoardSize(size),
+      tileWeights: (size: number) => this.tileWeights(size),
       onRetry: (s: Session) => {
         this.hud.setStatus(s.lives === 1 && s.maxLives > 1 ? 'lastLife' : 'tryAgain', s.lives === 1 ? 'bad' : 'neutral');
         this.hud.setDots(s.sequenceLength, 0);
       },
       onCheckpoint: (run: SavedRun) => this.save.saveRun(run),
-      onShowTile: (tile: number) => {
+      onShowTile: (tile: number, step: number) => {
         this.audio.tileOpen(tile);
+        this.hud.announce(`${step + 1}. ${this.hud.tileName(tile)}`);
         if (this.save.settings.effect === 'pulse' && this.fx > 0.3) {
           const p = this.grid.tileScreenPos(tile);
           const half = (this.grid.cell / 2) * this.grid.screenScale;
@@ -585,7 +727,7 @@ export class Game {
       },
       onHideTile: (tile: number) => this.audio.tileClose(tile),
       onCorrect: (tile: number, pts: number, s: Session) => {
-        this.audio.correct(tile);
+        this.audio.correct(tile, s.streak);
         this.haptics.correct();
         const p = this.grid.tileScreenPos(tile);
         const sc = this.grid.screenScale;
@@ -595,8 +737,9 @@ export class Game {
         this.hud.setDots(s.sequenceLength, s.progress);
         this.hud.setStreak(s.streak);
       },
-      onWrong: (_tile: number, _expected: number, s: Session, timeout: boolean) => {
+      onWrong: (_tile: number, expected: number, s: Session, timeout: boolean) => {
         this.hud.setLives(s.lives, true);
+        if (expected >= 0) this.save.noteTiles(this.controller.boardSize, [], expected);
         if (timeout) this.hud.setStatus('timeUp', 'bad');
         this.audio.wrong();
         this.haptics.wrong();
@@ -605,7 +748,7 @@ export class Game {
         this.hud.setStreak(s.streak);
       },
       onLevelComplete: (bonus: number, s: Session) => {
-        gsap.delayedCall(0.12, () => this.audio.levelUp());
+        gsap.delayedCall(0.12, () => this.audio.levelUp(s.level));
         this.haptics.levelUp();
         this.lighting.flash(FX_COLORS.success, 0.85, 1.2);
         const c = this.grid.root.position;
@@ -624,7 +767,7 @@ export class Game {
     const rec = this.save.recordRun(run, day);
     let dailyDone = false;
     if (run.mode === 'daily' && day) dailyDone = this.save.recordDaily(day, run.score, run.win).firstCompletion;
-    const newRecord = rec.newBestScore && rec.previousBest > 0;
+    const newRecord = rec.newBestScore && rec.previousBest > 0 && !MODES[run.mode].casual;
     const prog = afterRun(this.save, run, newRecord, dailyDone, day ?? this.controller.challengeDay);
     this.screen = 'result';
     this.result.show(run, rec, this.save.modeStats(run.mode), prog, xpBefore);
@@ -662,6 +805,10 @@ export class Game {
     if (patch.finish && !isUnlocked(this.save, 'finish', patch.finish)) delete patch.finish;
     if (patch.effect && !isUnlocked(this.save, 'effect', patch.effect)) delete patch.effect;
     if (patch.soundPack && !isUnlocked(this.save, 'sound', patch.soundPack)) delete patch.soundPack;
+    if (patch.practice && !isUnlocked(this.save, 'grid', String(patch.practice.size))) {
+      const cur = this.save.settings.practice.size;
+      patch.practice = { ...patch.practice, size: rewardLevel('grid', String(cur)) <= levelFromXp(this.save.profile.xp).level ? cur : 4 };
+    }
     this.save.updateSettings(patch);
     if (patch.sound !== undefined) {
       this.audio.setEnabled(patch.sound);
@@ -688,12 +835,18 @@ export class Game {
     }
     if (patch.intensity !== undefined || patch.reduceMotion !== undefined) this.applyMotion();
     if (patch.showFps !== undefined) this.devOverlay.setVisible(patch.showFps);
+    if (patch.slowReplay !== undefined) this.controller.slowReplay = patch.slowReplay;
+    if (patch.textSize !== undefined) {
+      document.documentElement.classList.toggle('text-large', patch.textSize === 'large');
+      this.queueLayout();
+    }
     if (patch.lang !== undefined) {
       setLang(patch.lang);
       applyI18n(document);
       this.hud.refreshLang();
       this.refreshPages();
       this.modeSheet.render();
+      if (this.practiceSheet.sheet.isOpen) this.practiceSheet.render();
     }
     this.settings.sync(this.save.settings);
   }
@@ -725,6 +878,7 @@ export class Game {
   // ----------------------------------------------------------------------------------
 
   private installLifecycle(): void {
+    window.addEventListener('popstate', this.onBack);
     new ResizeObserver(this.queueLayout).observe(this.host);
     window.addEventListener('resize', this.queueLayout);
     window.visualViewport?.addEventListener('resize', this.queueLayout);

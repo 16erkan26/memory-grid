@@ -1,7 +1,7 @@
 import { gsap } from 'gsap';
 import type { GridManager } from '../grid/GridManager';
 import { TileAnimations } from '../grid/TileAnimations';
-import { dailySeed, dayKey, levelConfig, MODES, mulberry32, type LevelConfig, type ModeDef, type ModeId } from '../config/modes';
+import { COLOR_SET, dailySeed, dayKey, defaultPractice, levelConfig, MODES, mulberry32, type LevelConfig, type ModeDef, type ModeId, type PracticeConfig } from '../config/modes';
 import { createSession, Phase, type RunSummary, type SavedRun, type Session } from './GameState';
 import { ScoreManager } from './ScoreManager';
 import { SequenceEngine } from './SequenceEngine';
@@ -9,7 +9,11 @@ import { SequenceEngine } from './SequenceEngine';
 /** Everything outside the rules (audio, UI, effects, haptics, saving) plugs in here. */
 export interface ControllerHooks {
   onPhase(phase: Phase, s: Session): void;
-  onRoundStart(cfg: LevelConfig, s: Session): void;
+  onRoundStart(cfg: LevelConfig, s: Session, sequence: readonly number[], replay: boolean): void;
+  /** The board must switch to `size` tiles per side before the round is shown. */
+  onBoardSize(size: number): void;
+  /** Practice focus: per-tile weights (higher = shown more often), or undefined. */
+  tileWeights?(size: number): readonly number[] | undefined;
   onShowTile(tile: number, step: number, cfg: LevelConfig): void;
   onHideTile(tile: number, step: number): void;
   onCorrect(tile: number, points: number, s: Session): void;
@@ -48,6 +52,13 @@ export class GameController {
   private expected: number[] = [];
   /** Visual mode: targets already found this round. */
   private readonly found = new Set<number>();
+  /** Colour mode: colour index of every shown step, and the colour to enter. */
+  private colors: number[] = [];
+  private target = 0;
+  /** Practice area settings (used when the mode is `practice`). */
+  practice: PracticeConfig = defaultPractice();
+  /** After a mistake, show the same sequence again more slowly. */
+  slowReplay = true;
   private cfg: LevelConfig = levelConfig('classic', 1);
   private pending: gsap.core.Tween[] = [];
   private timer: gsap.core.Tween | null = null;
@@ -85,6 +96,19 @@ export class GameController {
   /** The order in which the tiles must be tapped (test / debug helper). */
   get expectedOrder(): readonly number[] {
     return this.expected;
+  }
+
+  /** Colour mode: index into COLOR_SET of the colour the player must enter. */
+  get targetColor(): number | null {
+    return this.mode.order === 'color' ? this.target : null;
+  }
+
+  get unlimited(): boolean {
+    return this.mode.lives === 0;
+  }
+
+  get boardSize(): number {
+    return this.cfg.size;
   }
 
   get levelCfg(): LevelConfig {
@@ -131,6 +155,7 @@ export class GameController {
     this.abort();
     this.mode = MODES[modeId];
     this.day = dayKey();
+    this.cfg = levelConfig(modeId, resume?.level ?? 1, this.practice);
     Object.assign(this.session, createSession(modeId, this.mode.lives));
     this.engine.resetHistory();
     this.sequence = [];
@@ -191,40 +216,97 @@ export class GameController {
 
   private buildSequence(): void {
     const s = this.session;
+    const tiles = this.cfg.size * this.cfg.size;
     switch (this.mode.sequence) {
       case 'cumulative':
         // Level 1 starts with three distinct tiles, every further level appends one.
-        this.sequence = this.sequence.length === 0 ? this.engine.generate(this.cfg.count) : this.engine.extend(this.sequence);
+        this.sequence = this.sequence.length === 0 ? this.engine.generate(this.cfg.count, undefined, tiles) : this.engine.extend(this.sequence, tiles);
         break;
       case 'seeded':
-        this.sequence = this.engine.generate(this.cfg.count, mulberry32(dailySeed(this.day, s.level)));
+        this.sequence = this.engine.generate(this.cfg.count, mulberry32(dailySeed(this.day, s.level)), tiles);
         break;
+      default: {
+        const weights = this.mode.id === 'practice' && this.practice.focus ? this.hooks.tileWeights?.(this.cfg.size) : undefined;
+        this.sequence = this.engine.generate(this.cfg.count, undefined, tiles, weights);
+      }
+    }
+    if (this.mode.order === 'color') this.assignColors();
+  }
+
+  /** Colour mode: every shown tile gets a colour; at least two carry the target colour. */
+  private assignColors(): void {
+    const n = this.sequence.length;
+    const k = Math.max(2, Math.min(COLOR_SET.length, this.cfg.colors ?? 2));
+    const rnd = (m: number): number => Math.floor(Math.random() * m);
+    this.target = rnd(k);
+    const targets = Math.max(2, Math.min(n - 1, Math.round(n / k)));
+    const idx = Array.from({ length: n }, (_, i) => i);
+    for (let i = idx.length - 1; i > 0; i--) {
+      const j = rnd(i + 1);
+      [idx[i], idx[j]] = [idx[j], idx[i]];
+    }
+    const others = Array.from({ length: k }, (_, c) => c).filter((c) => c !== this.target);
+    this.colors = new Array(n).fill(0);
+    idx.forEach((pos, i) => {
+      // Targets first, then cycle through the other colours so every colour appears.
+      this.colors[pos] = i < targets ? this.target : others[(i - targets) % others.length];
+    });
+  }
+
+  /** Mirror mode: the tile in the same row, mirrored left ↔ right. */
+  private mirrorTile(tile: number): number {
+    const n = this.cfg.size;
+    const row = Math.floor(tile / n);
+    const col = tile % n;
+    return row * n + (n - 1 - col);
+  }
+
+  private buildExpected(): number[] {
+    const seq = this.sequence;
+    const order = this.mode.id === 'practice' ? this.practice.order : this.mode.order;
+    switch (order) {
+      case 'reverse':
+        return [...seq].reverse();
+      case 'mirror':
+        return seq.map((t) => this.mirrorTile(t));
+      case 'color':
+        return seq.filter((_, i) => this.colors[i] === this.target);
       default:
-        this.sequence = this.engine.generate(this.cfg.count);
+        return [...seq];
     }
   }
 
   /** Start a round. With `replay` the same sequence is shown again (retry after a lost life). */
   private beginRound(replay = false): void {
     const s = this.session;
-    this.cfg = levelConfig(this.mode.id, s.level);
+    this.cfg = levelConfig(this.mode.id, s.level, this.practice);
+    if (this.cfg.size !== this.grid.cols) this.hooks.onBoardSize(this.cfg.size);
     if (!replay || this.sequence.length === 0) this.buildSequence();
-    this.expected = this.mode.order === 'reverse' ? [...this.sequence].reverse() : [...this.sequence];
+    this.expected = this.buildExpected();
     this.found.clear();
     if (!replay) this.hadMistakeThisLevel = false;
     this.checkpoint();
-    s.sequenceLength = this.sequence.length;
+    s.sequenceLength = this.expected.length;
     s.progress = 0;
     this.lastTapTile = -1;
     this.setPhase(Phase.Showing);
-    this.hooks.onRoundStart(this.cfg, s);
+    this.hooks.onRoundStart(this.cfg, s, this.sequence, replay);
 
-    const cfg = this.cfg;
+    // After a mistake the same sequence is shown again, more slowly, so it can be learned.
+    const slow = replay && this.slowReplay ? 1.6 : 1;
+    const cfg = { ...this.cfg, show: this.cfg.show * slow, gap: this.cfg.gap * (slow > 1 ? 1.5 : 1) };
+    const color = this.mode.order === 'color';
     const playback = {
       onOpen: (tile: number, step: number) => {
-        // Visual mode shows positions only: no order numbers.
-        this.grid.tiles[tile].setNumber(this.mode.order === 'set' ? null : step + 1);
-        TileAnimations.open(this.grid.tiles[tile], Math.min(0.3, cfg.show * 0.6));
+        // Visual mode shows positions only: no order numbers. Colour mode shows colours only.
+        const view = this.grid.tiles[tile];
+        view.setNumber(this.mode.order === 'set' || color ? null : step + 1);
+        TileAnimations.open(view, Math.min(0.3, cfg.show * 0.6));
+        if (color) {
+          view.tintColor = COLOR_SET[this.colors[step]];
+          view.s.tintMix = 1;
+          view.markDirty();
+        }
         this.hooks.onShowTile(tile, step, cfg);
       },
       onClose: (tile: number, step: number) => {
@@ -286,9 +368,13 @@ export class GameController {
         // Show the tile's own order number (the shown order, also in Reverse mode).
         view.setNumber(this.orderNumber(tile, s.progress));
         TileAnimations.success(view);
+        if (this.mode.order === 'color') {
+          view.setNumber(s.progress);
+          view.tintColor = COLOR_SET[this.target];
+        }
       }
       this.hooks.onCorrect(tile, pts, s);
-      if (s.progress >= this.sequence.length) this.completeLevel();
+      if (s.progress >= (set ? this.sequence.length : this.expected.length)) this.completeLevel();
       return;
     }
     this.fail(tile, false);
@@ -300,7 +386,8 @@ export class GameController {
    * the step being entered is used.
    */
   private orderNumber(tile: number, step: number): number {
-    if (this.mode.sequence === 'cumulative') return step;
+    if (this.mode.sequence === 'cumulative' || this.mode.id === 'practice') return step;
+    if (this.mode.order === 'mirror' || this.mode.order === 'color') return step;
     const i = this.sequence.indexOf(tile);
     return i >= 0 ? i + 1 : step;
   }
@@ -310,7 +397,7 @@ export class GameController {
     const s = this.session;
     this.stopTimer();
     ScoreManager.wrong(s);
-    s.lives = Math.max(0, s.lives - 1);
+    if (!this.unlimited) s.lives = Math.max(0, s.lives - 1);
     s.flawless = 0;
     this.hadMistakeThisLevel = true;
     this.setPhase(Phase.Failed);
@@ -319,17 +406,23 @@ export class GameController {
       TileAnimations.error(this.grid.tiles[tile]);
     }
     // Gently reveal where the player should have tapped.
-    const reveal = this.mode.order === 'set' ? this.sequence.filter((k) => !this.found.has(k)) : [this.expected[s.progress]];
+    const reveal = (this.mode.order === 'set' ? this.sequence.filter((k) => !this.found.has(k)) : [this.expected[s.progress]]).filter(
+      (k) => k !== undefined && this.grid.tiles[k] !== undefined,
+    );
     this.later(0.35, () => {
       for (const k of reveal) {
         const v = this.grid.tiles[k];
         v.setNumber(this.mode.order === 'set' ? null : this.orderNumber(k, s.progress + 1));
         TileAnimations.open(v, 0.3);
         v.s.tintMix = 0;
+        if (this.mode.order === 'color') {
+          v.tintColor = COLOR_SET[this.target];
+          v.s.tintMix = 1;
+        }
       }
     });
     this.hooks.onWrong(tile, reveal[0] ?? -1, s, timeout);
-    if (s.lives > 0) {
+    if (this.unlimited || s.lives > 0) {
       // Persist the lost life immediately, so closing the page cannot undo it.
       this.checkpoint();
       this.later(1.6, () => this.retryRound());
@@ -366,6 +459,14 @@ export class GameController {
       s.level++;
       this.beginRound();
     });
+  }
+
+  /** Unlimited modes (Relax, Practice): the player ends the run; it is recorded. */
+  endRun(): void {
+    if (this.phase === Phase.Idle) return;
+    this.clearPending();
+    this.engine.cancel();
+    this.finish(false);
   }
 
   private finish(win: boolean): void {

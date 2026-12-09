@@ -1,10 +1,9 @@
 import { gsap } from 'gsap';
 import type { GridManager } from '../../grid/GridManager';
-import { GRID_SIZE } from '../../grid/GridManager';
 import { TileAnimations } from '../../grid/TileAnimations';
-import { dayKey, MODE_ORDER, MODES, type ModeId } from '../../config/modes';
+import { COLOR_SET, dayKey, GRID_SIZES, MODE_ORDER, MODES, type ModeId } from '../../config/modes';
 import type { SaveManager } from '../../storage/SaveManager';
-import { BADGES, dayStreak, levelFromXp, questDef } from '../../progress/Progression';
+import { BADGES, dayStreak, levelFromXp, questDef, rewardLevel } from '../../progress/Progression';
 import { lastDays, periodSummary } from '../../progress/Analytics';
 import { h, icon, onPress } from '../dom';
 import { formatMs, formatNumber, formatPercent, t, tf, tk } from '../i18n';
@@ -19,7 +18,18 @@ export interface HomeActions {
   openSettings(): void;
   openInbox(): void;
   goTab(tab: 'stats' | 'quests' | 'profile'): void;
+  /** Practice area: open its setup sheet. */
+  openPractice(): void;
+  /** Practice area: pick a board size (and select the practice mode). */
+  practiceSize(size: number): void;
+  /** Resize the real board for the showcase / selected mode. */
+  setBoard(size: number): void;
+  install(): void;
+  hideInstall(): void;
 }
+
+/** How the app can be installed here: Chrome/Edge/Android prompt, iOS share sheet, or not at all. */
+export type InstallState = 'none' | 'prompt' | 'ios';
 
 /**
  * Home dashboard: greeting + daily goal, the play card with the living 4×4 board, game
@@ -46,7 +56,12 @@ export class HomePage {
   private readonly questList: HTMLElement;
   private readonly badgeRow: HTMLElement;
   private readonly perf: HTMLElement;
+  private readonly practiceEl: HTMLElement;
+  private readonly installEl: HTMLElement;
   private mode: ModeId = 'classic';
+  installState: InstallState = 'none';
+  /** Grid Journey showcase: board size shown in the current loop. */
+  private growDemo = 2;
 
   // Showcase state.
   private showcase: gsap.core.Timeline | null = null;
@@ -125,6 +140,10 @@ export class HomePage {
     attachTooltip(this.perf);
     const allStats = h('button', { class: 'link-btn', type: 'button' }, h('span', { 'data-i18n': 'seeAll' }), icon('chevron', 16));
     onPress(allStats, () => actions.goTab('stats'));
+    this.practiceEl = h('div', { class: 'card practice-card' });
+    const practiceSetup = h('button', { class: 'link-btn', type: 'button' }, h('span', { 'data-i18n': 'customize' }), icon('chevron', 16));
+    onPress(practiceSetup, () => actions.openPractice());
+    this.installEl = h('div', { class: 'install-card', hidden: true });
 
     const greeting = h(
       'div',
@@ -140,7 +159,9 @@ export class HomePage {
       h(
         'div',
         { class: 'home-col home-side' },
+        this.installEl,
         h('section', { class: 'section' }, sectionHead('modes'), this.modeGrid),
+        h('section', { class: 'section' }, sectionHead('practiceArea', practiceSetup), this.practiceEl),
         h('section', { class: 'section' }, sectionHead('dailyQuests', allQuests), this.questList),
         h('section', { class: 'section' }, sectionHead('badges', allBadges), this.badgeRow),
         h('section', { class: 'section' }, sectionHead('weeklyPerf', allStats), this.perf),
@@ -194,6 +215,8 @@ export class HomePage {
 
     this.renderHero();
     this.renderModes();
+    this.renderPractice();
+    this.renderInstall();
     this.renderQuests();
     this.renderBadges();
     this.renderPerf();
@@ -218,6 +241,13 @@ export class HomePage {
         this.heroNote.hidden = false;
         this.heroNote.replaceChildren(icon('check', 16), h('span', {}, t('todayDone')));
       }
+    } else if (m === 'practice') {
+      const p = this.save.settings.practice;
+      this.heroStats.replaceChildren(
+        cell(t('board'), `${p.size}×${p.size}`),
+        cell(t('length'), String(p.length)),
+        cell(t('speed'), t(p.speed === 'slow' ? 'speedSlow' : p.speed === 'fast' ? 'speedFast' : 'speedNormal')),
+      );
     } else {
       this.heroStats.replaceChildren(cell(t('lastLevel'), ms.lastLevel ? String(ms.lastLevel) : '—'), cell(t('best'), ms.best ? formatNumber(ms.best) : '—'));
     }
@@ -235,6 +265,11 @@ export class HomePage {
       onPress(cont, () => this.actions.continueRun(m));
       onPress(fresh, () => this.actions.play(m));
       this.actionsEl.replaceChildren(cont, fresh);
+    } else if (m === 'practice') {
+      const setup = h('button', { class: 'btn btn-ghost btn-new', type: 'button' }, icon('settings', 16), h('span', {}, t('customize')));
+      onPress(playBtn, () => this.actions.play(m));
+      onPress(setup, () => this.actions.openPractice());
+      this.actionsEl.replaceChildren(playBtn, setup);
     } else {
       onPress(playBtn, () => this.actions.play(m));
       this.actionsEl.replaceChildren(playBtn);
@@ -268,6 +303,62 @@ export class HomePage {
         });
         return b;
       }),
+    );
+  }
+
+  /** Practice area: one chip per board size (locked sizes show the level that opens them). */
+  private renderPractice(): void {
+    const p = this.save.settings.practice;
+    const level = levelFromXp(this.save.profile.xp).level;
+    const chips = GRID_SIZES.map((n) => {
+      const need = rewardLevel('grid', String(n));
+      const locked = level < need;
+      const on = this.mode === 'practice' && p.size === n;
+      const mini = h('span', { class: 'size-mini', style: `--n:${n}`, 'aria-hidden': 'true' }, ...Array.from({ length: n * n }, () => h('i')));
+      const b = h(
+        'button',
+        { class: `size-chip${on ? ' on' : ''}${locked ? ' locked' : ''}`, type: 'button', 'aria-pressed': String(on), 'aria-label': `${n}×${n}${locked ? ` · ${tf('unlockAt', { n: need })}` : ''}` },
+        mini,
+        h('span', { class: 'size-name' }, `${n}×${n}`),
+        locked ? h('span', { class: 'size-lock' }, icon('lock', 11), h('span', {}, tf('unlockAt', { n: need }))) : null,
+      );
+      if (locked) b.disabled = true;
+      onPress(b, () => {
+        if (locked) return;
+        this.actions.practiceSize(n);
+        this.scroller.scrollTo({ top: 0, behavior: 'smooth' });
+      });
+      return b;
+    });
+    const ms = this.save.modeStats('practice');
+    this.practiceEl.replaceChildren(
+      h('p', { class: 'practice-lead' }, t('practiceLead')),
+      h('div', { class: 'size-row' }, ...chips),
+      h('p', { class: 'practice-meta' }, ms.levels ? tf('practiceRounds', { n: formatNumber(ms.levels) }) : t('practiceRewards')),
+    );
+  }
+
+  private renderInstall(): void {
+    const st = this.installState;
+    if (st === 'none' || this.save.settings.installHidden) {
+      this.installEl.hidden = true;
+      return;
+    }
+    const close = h('button', { class: 'icon-btn small ghost', type: 'button', 'aria-label': t('close') }, icon('close', 16));
+    onPress(close, () => this.actions.hideInstall());
+    const body =
+      st === 'prompt'
+        ? (() => {
+            const b = h('button', { class: 'btn btn-primary btn-small', type: 'button' }, icon('download', 16), h('span', {}, t('installApp')));
+            onPress(b, () => this.actions.install());
+            return b;
+          })()
+        : h('p', { class: 'install-steps' }, t('installIos'));
+    this.installEl.hidden = false;
+    this.installEl.replaceChildren(
+      h('span', { class: 'install-icon' }, icon('download', 20)),
+      h('div', { class: 'install-text' }, h('strong', {}, t('installTitle')), h('small', {}, t('installSub')), body),
+      close,
     );
   }
 
@@ -334,9 +425,16 @@ export class HomePage {
   // ----------------------------------------------------------------------------------
 
   private demo(): gsap.core.Timeline {
+    const m = this.mode;
+    // Every mode previews itself on its own board size.
+    if (m === 'grow') {
+      this.actions.setBoard(this.growDemo);
+      this.growDemo = this.growDemo >= 6 ? 2 : this.growDemo + 1;
+    } else this.actions.setBoard(m === 'practice' ? this.save.settings.practice.size : 4);
     const tiles = this.grid.tiles;
+    const cols = this.grid.cols;
     const pick = (n: number): number[] => {
-      const all = Array.from({ length: GRID_SIZE }, (_, k) => k);
+      const all = Array.from({ length: tiles.length }, (_, k) => k);
       for (let i = all.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
         [all[i], all[j]] = [all[j], all[i]];
@@ -351,7 +449,6 @@ export class HomePage {
       }, at);
       tl.add(() => TileAnimations.close(tiles[k], 0.3), at + hold);
     };
-    const m = this.mode;
     if (m === 'visual') {
       const set = pick(5);
       set.forEach((k) => flashOne(k, 0, null, 1.1));
@@ -369,14 +466,55 @@ export class HomePage {
     } else if (m === 'timed') {
       const seq = pick(4);
       seq.forEach((k, i) => flashOne(k, i * 0.34, i + 1, 0.28));
-    } else if (m === 'daily') {
-      // Centre ripple.
-      for (let k = 0; k < GRID_SIZE; k++) {
-        const r = Math.floor(k / 4);
-        const c = k % 4;
-        const ring = Math.round(Math.max(Math.abs(r - 1.5), Math.abs(c - 1.5)) * 2);
+    } else if (m === 'daily' || m === 'grow') {
+      // Centre ripple (Grid Journey: on a board that grows every loop).
+      const mid = (cols - 1) / 2;
+      for (let k = 0; k < tiles.length; k++) {
+        const r = Math.floor(k / cols);
+        const c = k % cols;
+        const ring = Math.round(Math.max(Math.abs(r - mid), Math.abs(c - mid)) * 2);
         tl.add(() => TileAnimations.shimmer(tiles[k], 0, 0.45, 0.7), ring * 0.16);
       }
+      if (m === 'grow') {
+        const seq = pick(Math.min(tiles.length - 1, cols));
+        seq.forEach((k, i) => flashOne(k, 1.2 + i * 0.5, i + 1));
+      }
+    } else if (m === 'mirror') {
+      // A tile, then its mirror image on the other side of the board.
+      const seq = pick(3);
+      const mirror = (k: number): number => Math.floor(k / cols) * cols + (cols - 1 - (k % cols));
+      seq.forEach((k, i) => flashOne(k, i * 0.55, i + 1));
+      seq.forEach((k, i) => flashOne(mirror(k), seq.length * 0.55 + 0.6 + i * 0.45, i + 1, 0.32));
+    } else if (m === 'color') {
+      const seq = pick(5);
+      const cols4 = [0, 1, 0, 2, 0];
+      seq.forEach((k, i) =>
+        tl.add(() => {
+          tiles[k].setNumber(null);
+          TileAnimations.open(tiles[k], 0.26);
+          tiles[k].tintColor = COLOR_SET[cols4[i]];
+          tiles[k].s.tintMix = 1;
+          tiles[k].markDirty();
+        }, i * 0.5),
+      );
+      seq.forEach((k, i) => tl.add(() => TileAnimations.close(tiles[k], 0.3), i * 0.5 + 0.42));
+      seq.filter((_, i) => cols4[i] === 0).forEach((k, i) => {
+        tl.add(() => {
+          tiles[k].setNumber(i + 1);
+          TileAnimations.open(tiles[k], 0.26);
+          tiles[k].tintColor = COLOR_SET[0];
+          tiles[k].s.tintMix = 1;
+          tiles[k].markDirty();
+        }, seq.length * 0.5 + 0.6 + i * 0.4);
+        tl.add(() => TileAnimations.close(tiles[k], 0.3), seq.length * 0.5 + 0.9 + i * 0.4);
+      });
+    } else if (m === 'relax') {
+      const seq = pick(4);
+      seq.forEach((k, i) => flashOne(k, i * 0.85, i + 1, 0.7));
+    } else if (m === 'practice') {
+      const p = this.save.settings.practice;
+      const seq = pick(Math.min(tiles.length, Math.max(2, p.length)));
+      seq.forEach((k, i) => flashOne(k, i * 0.55, i + 1));
     } else {
       const seq = pick(5);
       seq.forEach((k, i) => flashOne(k, i * 0.55, i + 1));

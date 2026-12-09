@@ -146,6 +146,16 @@ export class Tile {
     this.hit.on('pointerdown', () => this.onTap?.(this));
   }
 
+  /** Tiles outside the current board size are hidden and never hit-tested. */
+  setEnabled(on: boolean): void {
+    for (const v of [this.shadow, this.halo, this.body, this.glowTop, this.hit]) v.visible = on;
+    this.hit.eventMode = on ? 'static' : 'none';
+    this.enabled = on;
+    this.dirty = true;
+  }
+
+  enabled = true;
+
   markDirty = (): void => {
     this.dirty = true;
   };
@@ -190,6 +200,7 @@ export class Tile {
   update(force = false): void {
     if (!this.dirty && !force) return;
     this.dirty = false;
+    if (!this.enabled) return;
     const s = this.s;
     const c = this.cell;
 

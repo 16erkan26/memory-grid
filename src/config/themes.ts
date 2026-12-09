@@ -3,7 +3,7 @@
  * PixiJS tiles (procedural textures + tints) and the GLSL background, so a theme switch
  * changes every screen consistently — not just the board.
  */
-export type ThemeId = 'obsidian' | 'midnight' | 'arctic' | 'violet' | 'solar' | 'light';
+export type ThemeId = 'obsidian' | 'midnight' | 'arctic' | 'violet' | 'solar' | 'light' | 'contrast';
 
 type RGB = [number, number, number];
 
@@ -266,9 +266,56 @@ export const THEMES: Record<ThemeId, Theme> = {
     success: 0x18b07a,
     error: 0xe8485f,
   },
+  contrast: {
+    // Accessibility: maximum contrast, and feedback colours that stay distinct for the
+    // common colour-vision deficiencies (blue = correct, orange = wrong; Okabe–Ito pair).
+    id: 'contrast',
+    unlockLevel: 1,
+    dark: true,
+    css: {
+      bg: '#000000',
+      bg2: '#0A0A0A',
+      surface: '#111111',
+      surface2: '#1C1C1C',
+      text: '#FFFFFF',
+      text2: '#D0D4DA',
+      text3: '#A3A9B2',
+      accent: '#FFD60A',
+      accent2: '#FFC300',
+      accent3: '#56B4E9',
+      onAccent: '#000000',
+      success: '#56B4E9',
+      warning: '#FFD60A',
+      error: '#FF8C1A',
+      hairline: 'rgba(255,255,255,0.22)',
+      hairlineStrong: 'rgba(255,255,255,0.45)',
+    },
+    scene: {
+      top: hex('#0A0A0A'),
+      bottom: hex('#000000'),
+      lightA: [0.5, 0.5, 0.5],
+      lightB: [0.4, 0.4, 0.45],
+      focus: [0.6, 0.6, 0.6],
+      vignette: 0.3,
+      lightGain: 0.4,
+    },
+    tile: {
+      face: ['#2A2A2A', '#222222', '#1A1A1A'],
+      border: ['rgba(255,255,255,0.95)', '#8A8A8A', 'rgba(140,140,140,0.9)'],
+      sideDark: 0x000000,
+      sideLight: 0x3a3a3a,
+      active: 0xffd60a,
+      number: 0x000000,
+      shadow: 'rgba(0,0,0,0.95)',
+      sheen: 0.4,
+      frost: 2,
+    },
+    success: 0x56b4e9,
+    error: 0xff8c1a,
+  },
 };
 
-export const THEME_ORDER: ThemeId[] = ['obsidian', 'midnight', 'arctic', 'violet', 'solar', 'light'];
+export const THEME_ORDER: ThemeId[] = ['obsidian', 'midnight', 'arctic', 'violet', 'solar', 'light', 'contrast'];
 
 export function isThemeId(v: unknown): v is ThemeId {
   return typeof v === 'string' && v in THEMES;

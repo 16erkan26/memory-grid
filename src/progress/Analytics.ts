@@ -1,4 +1,4 @@
-import { addDays, dayKey, MODE_ORDER, parseDayKey, weekKey, type ModeId } from '../config/modes';
+import { addDays, dayKey, MODE_ORDER, MODES, parseDayKey, weekKey, type ModeId } from '../config/modes';
 import type { DayActivity, GameRecord, SaveManager } from '../storage/SaveManager';
 
 /** Everything below is derived from recorded games only: no value is ever invented. */
@@ -55,8 +55,11 @@ export function summarise(recs: readonly GameRecord[], activeDays: number): Peri
     rs += r.rs;
     rc += r.rc;
     t += r.d;
-    best = Math.max(best, r.s);
-    lvl = Math.max(lvl, r.l);
+    // Casual modes (Relax, Practice) never set records.
+    if (!MODES[r.m]?.casual) {
+      best = Math.max(best, r.s);
+      lvl = Math.max(lvl, r.l);
+    }
     bs = Math.max(bs, r.bs);
   }
   return {

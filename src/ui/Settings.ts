@@ -1,5 +1,6 @@
 import type { Quality } from '../core/Renderer';
-import type { Effect, Finish, Intensity, Lang, Settings as SettingsData } from '../storage/SaveManager';
+import type { Effect, Finish, Intensity, Lang, Settings as SettingsData, TextSize } from '../storage/SaveManager';
+import type { InstallState } from './pages/HomePage';
 import type { SoundPack } from '../audio/AudioManager';
 import { THEME_ORDER, THEMES } from '../config/themes';
 import { rewardLevel, type RewardKind } from '../progress/Progression';
@@ -32,6 +33,7 @@ export interface SettingsActions {
   autoReduced(): boolean;
   hapticsSupported: boolean;
   storageAvailable: boolean;
+  install(): void;
 }
 
 /**
@@ -49,6 +51,7 @@ export class SettingsPanel {
   private readonly autoNote: HTMLElement;
   private readonly resetBtn: HTMLButtonElement;
   private resetArmed = false;
+  private readonly installRow: HTMLElement;
   private devTimer = 0;
 
   constructor(private readonly actions: SettingsActions) {
@@ -69,7 +72,7 @@ export class SettingsPanel {
       );
     };
     const segmented = <V extends string>(id: string, label: TKey, opts: Array<[V, string]>, onPick: (v: V) => void, kind?: RewardKind): HTMLElement => {
-      const seg = h('div', { class: 'segmented', role: 'radiogroup' });
+      const seg = h('div', { class: `segmented${opts.length > 3 ? ' wrap' : ''}`, role: 'radiogroup' });
       for (const [v, key] of opts) {
         const b = h('button', { class: 'seg', type: 'button', role: 'radio', 'data-value': v });
         if (key.startsWith('@')) b.textContent = key.slice(1);
@@ -113,6 +116,7 @@ export class SettingsPanel {
     }
 
     this.autoNote = h('p', { class: 'set-note', hidden: true }, t('autoReduced'));
+    this.installRow = h('div', { class: 'set-row', hidden: true });
     body.append(
       h('p', { class: 'set-heading', 'data-i18n': 'appearance' }),
       h(
@@ -130,12 +134,27 @@ export class SettingsPanel {
         toggle('reduceMotion', 'reduceMotion', 'reduceMotionNote'),
         this.autoNote,
       ),
+      h('p', { class: 'set-heading', 'data-i18n': 'gameplay' }),
+      h('div', { class: 'set-group' }, toggle('slowReplay', 'slowReplay', 'slowReplayNote')),
+      h('p', { class: 'set-heading', 'data-i18n': 'accessibility' }),
+      h(
+        'div',
+        { class: 'set-group' },
+        segmented<TextSize>('textSize', 'textSize', [['normal', 'textNormal'], ['large', 'textLarge']], (v) => this.actions.change({ textSize: v })),
+        h('p', { class: 'set-note', 'data-i18n': 'a11yNote' }),
+      ),
       h('p', { class: 'set-heading', 'data-i18n': 'soundAndHaptics' }),
       h(
         'div',
         { class: 'set-group' },
         toggle('sound', 'sound'),
-        segmented<SoundPack>('soundPack', 'soundPack', [['soft', 'sound_soft'], ['glass', 'sound_glass'], ['wood', 'sound_wood']], (v) => this.actions.change({ soundPack: v }), 'sound'),
+        segmented<SoundPack>(
+          'soundPack',
+          'soundPack',
+          [['soft', 'sound_soft'], ['glass', 'sound_glass'], ['wood', 'sound_wood'], ['piano', 'sound_piano'], ['crystal', 'sound_crystal']],
+          (v) => this.actions.change({ soundPack: v }),
+          'sound',
+        ),
         toggle('haptics', 'haptics', actions.hapticsSupported ? undefined : 'hapticsUnsupported'),
       ),
       h('p', { class: 'set-heading', 'data-i18n': 'general' }),
@@ -144,6 +163,7 @@ export class SettingsPanel {
         { class: 'set-group' },
         segmented<Lang>('lang', 'language', [['tr', '@Türkçe'], ['en', '@English']], (v) => this.actions.change({ lang: v })),
         segmented<Quality>('quality', 'quality', [['auto', 'qAuto'], ['high', 'qHigh'], ['low', 'qLow']], (v) => this.actions.change({ quality: v })),
+        this.installRow,
       ),
     );
 
@@ -214,6 +234,7 @@ export class SettingsPanel {
     this.selectSegment('effect', s.effect);
     this.selectSegment('intensity', s.intensity);
     this.selectSegment('soundPack', s.soundPack);
+    this.selectSegment('textSize', s.textSize);
     for (const b of Array.from(this.themeGrid.children) as HTMLElement[]) {
       const on = b.dataset.value === s.theme;
       b.classList.toggle('on', on);
@@ -236,6 +257,18 @@ export class SettingsPanel {
       }
     }
     this.autoNote.hidden = !this.actions.autoReduced();
+  }
+
+  /** "Install as an app" row: a button where the browser offers it, steps on iOS. */
+  setInstallState(st: InstallState): void {
+    this.installRow.hidden = st === 'none';
+    if (st === 'none') return;
+    const label = h('div', { class: 'set-label' }, h('span', {}, t('installTitle')), h('small', {}, st === 'ios' ? t('installIos') : t('installSub')));
+    if (st === 'prompt') {
+      const b = h('button', { class: 'btn btn-primary btn-small', type: 'button' }, icon('download', 16), h('span', {}, t('installApp')));
+      onPress(b, () => this.actions.install());
+      this.installRow.replaceChildren(label, b);
+    } else this.installRow.replaceChildren(label);
   }
 
   open(): void {

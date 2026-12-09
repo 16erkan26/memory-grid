@@ -4,8 +4,9 @@ import type { AssetManager } from '../core/AssetManager';
 import { Tile, type TileLayers } from './Tile';
 import { TileAnimations } from './TileAnimations';
 
-export const GRID_COLS = 4;
-export const GRID_SIZE = GRID_COLS * GRID_COLS;
+/** Largest board (6×6); tiles beyond the current size stay hidden and inert. */
+export const MAX_COLS = 6;
+export const MAX_TILES = MAX_COLS * MAX_COLS;
 /** Gap between tiles relative to tile size. */
 const GAP_RATIO = 0.13;
 
@@ -17,13 +18,18 @@ export interface Rect {
 }
 
 /**
- * Owns the 16 tiles, their layout and the 2.5D "camera". The camera is a point in
+ * Owns the tiles of an N×N board (2–6), their layout and the 2.5D "camera". The camera is a point in
  * grid-local space the viewer looks from; moving it shifts every tile's top face and
  * reveals different sides, which gives the board real parallax depth.
  */
 export class GridManager {
   readonly root = new Container();
-  readonly tiles: Tile[] = [];
+  /** Every tile object (MAX_TILES). Only the first `count` belong to the current board. */
+  readonly all: Tile[] = [];
+  /** Tiles of the current board, index = row * cols + col. */
+  tiles: Tile[] = [];
+  /** Tiles per side of the current board. */
+  cols = 4;
   readonly layers: TileLayers;
   cell = 64;
   gap = 8;
@@ -32,6 +38,8 @@ export class GridManager {
   private cameraDirty = true;
   private inputEnabled = true;
   onTileTap: ((index: number) => void) | null = null;
+  /** Notified when input is enabled / disabled (accessibility layer). */
+  onInputChange: ((enabled: boolean) => void) | null = null;
   /** Placement tween state: x, y, size. */
   private readonly placement = { x: 0, y: 0, size: 100 };
   private placementTween: gsap.core.Tween | null = null;
@@ -53,18 +61,45 @@ export class GridManager {
       hit: make('hit'),
     };
     this.layers.hit.eventMode = 'static';
-    for (let i = 0; i < GRID_SIZE; i++) {
+    for (let i = 0; i < MAX_TILES; i++) {
       const t = new Tile(i, this.layers);
       t.onTap = (tile) => {
-        if (this.inputEnabled) this.onTileTap?.(tile.index);
+        if (this.inputEnabled && tile.index < this.count) this.onTileTap?.(tile.index);
       };
-      this.tiles.push(t);
+      this.all.push(t);
     }
+    this.applySize();
+  }
+
+  /** Number of tiles on the current board. */
+  get count(): number {
+    return this.cols * this.cols;
+  }
+
+  /**
+   * Switch the board size. Returns true when it changed (the caller then rebuilds the
+   * layout, because the cell size depends on the number of columns).
+   */
+  setSize(cols: number): boolean {
+    const n = Math.max(2, Math.min(MAX_COLS, Math.round(cols)));
+    if (n === this.cols) return false;
+    this.cols = n;
+    this.applySize();
+    return true;
+  }
+
+  private applySize(): void {
+    for (const t of this.all) {
+      TileAnimations.reset(t);
+      t.setEnabled(t.index < this.count);
+    }
+    this.tiles = this.all.slice(0, this.count);
+    this.cameraDirty = true;
   }
 
   /** Logical size of the full grid at scale 1. */
   get extent(): number {
-    return this.cell * GRID_COLS + this.gap * (GRID_COLS - 1);
+    return this.cell * this.cols + this.gap * (this.cols - 1);
   }
 
   /** Enables/disables pointer interaction on the tiles (hard lock: events are not even dispatched). */
@@ -72,6 +107,7 @@ export class GridManager {
     this.inputEnabled = enabled;
     this.layers.hit.interactiveChildren = enabled;
     for (const t of this.tiles) t.hit.cursor = enabled ? 'pointer' : 'default';
+    this.onInputChange?.(enabled);
   }
 
   setCamera(x: number, y: number): void {
@@ -89,8 +125,8 @@ export class GridManager {
     const step = this.cell + this.gap;
     const origin = -(this.extent / 2) + this.cell / 2;
     for (const t of this.tiles) {
-      const col = t.index % GRID_COLS;
-      const row = Math.floor(t.index / GRID_COLS);
+      const col = t.index % this.cols;
+      const row = Math.floor(t.index / this.cols);
       t.home.x = origin + col * step;
       t.home.y = origin + row * step;
       t.applyTextures(tex, this.cell, this.gap);
@@ -98,9 +134,9 @@ export class GridManager {
     this.cameraDirty = true;
   }
 
-  /** Cell size that fits a square grid into the given box. */
-  static cellFor(box: number): number {
-    return box / (GRID_COLS + GAP_RATIO * (GRID_COLS - 1));
+  /** Cell size that fits a square grid of `cols` tiles per side into the given box. */
+  static cellFor(box: number, cols: number): number {
+    return box / (cols + GAP_RATIO * (cols - 1));
   }
 
   /**

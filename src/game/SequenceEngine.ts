@@ -1,5 +1,4 @@
 import { gsap } from 'gsap';
-import { GRID_SIZE } from '../grid/GridManager';
 
 export interface PlaybackHooks {
   onOpen(tile: number, step: number): void;
@@ -32,34 +31,73 @@ export class SequenceEngine {
   private previous: number[] = [];
 
   /**
-   * `count` distinct tiles in random order (partial Fisher–Yates). Never equals the previous
-   * sequence. With `rng` the result is deterministic (Daily Challenge).
+   * `count` distinct tiles of a board with `tiles` tiles, in random order (partial
+   * Fisher–Yates). Never equals the previous sequence. With `rng` the result is
+   * deterministic (Daily Challenge). On a small board a sequence longer than the board
+   * (practice) repeats tiles, but never the same tile twice in a row.
    */
-  generate(count: number, rng?: Rng): number[] {
-    const n = Math.min(count, GRID_SIZE);
+  generate(count: number, rng?: Rng, tiles = 16, weights?: readonly number[]): number[] {
+    if (count > tiles || weights) return this.generateFree(count, tiles, weights, rng);
+    const n = Math.max(1, count);
     let seq: number[];
+    let guard = 0;
     do {
-      const pool = Array.from({ length: GRID_SIZE }, (_, i) => i);
+      const pool = Array.from({ length: tiles }, (_, i) => i);
       for (let i = 0; i < n; i++) {
-        const j = i + randInt(GRID_SIZE - i, rng);
+        const j = i + randInt(tiles - i, rng);
         const tmp = pool[i];
         pool[i] = pool[j];
         pool[j] = tmp;
       }
       seq = pool.slice(0, n);
-    } while (this.sameAsPrevious(seq));
+    } while (this.sameAsPrevious(seq) && ++guard < 20);
     this.previous = seq;
     return seq;
+  }
+
+  /**
+   * Tiles may repeat (never twice in a row). With `weights` (practice focus) tiles are
+   * picked in proportion to their weight; every tile keeps a floor so the board stays varied.
+   */
+  private generateFree(count: number, tiles: number, weights: readonly number[] | undefined, rng?: Rng): number[] {
+    const distinct = count <= tiles;
+    const out: number[] = [];
+    const used = new Set<number>();
+    for (let i = 0; i < count; i++) {
+      const last = out.length ? out[out.length - 1] : -1;
+      let total = 0;
+      const w: number[] = [];
+      for (let k = 0; k < tiles; k++) {
+        const ok = k !== last && !(distinct && used.has(k));
+        const v = ok ? (weights ? 1 + Math.max(0, weights[k] ?? 0) * 6 : 1) : 0;
+        w.push(v);
+        total += v;
+      }
+      let r = (rng ? rng() : randInt(1_000_000) / 1_000_000) * total;
+      let pick = 0;
+      for (let k = 0; k < tiles; k++) {
+        r -= w[k];
+        if (r < 0 && w[k] > 0) {
+          pick = k;
+          break;
+        }
+        if (w[k] > 0) pick = k;
+      }
+      out.push(pick);
+      used.add(pick);
+    }
+    this.previous = out;
+    return out;
   }
 
   /**
    * Endless mode: the previous sequence plus one new tile. Tiles may repeat across the
    * sequence, but never twice in a row (that would be ambiguous to watch and to tap).
    */
-  extend(seq: readonly number[]): number[] {
+  extend(seq: readonly number[], tiles = 16): number[] {
     const last = seq.length ? seq[seq.length - 1] : -1;
-    let next = randInt(GRID_SIZE);
-    while (next === last) next = randInt(GRID_SIZE);
+    let next = randInt(tiles);
+    while (next === last) next = randInt(tiles);
     const out = [...seq, next];
     this.previous = out;
     return out;

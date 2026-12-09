@@ -1,8 +1,34 @@
-import { GRID_SIZE } from '../grid/GridManager';
+export type ModeId = 'classic' | 'reverse' | 'timed' | 'endless' | 'visual' | 'daily' | 'mirror' | 'color' | 'grow' | 'relax' | 'practice';
 
-export type ModeId = 'classic' | 'reverse' | 'timed' | 'endless' | 'visual' | 'daily';
+export const MODE_ORDER: ModeId[] = ['classic', 'reverse', 'timed', 'endless', 'visual', 'daily', 'mirror', 'color', 'grow', 'relax', 'practice'];
 
-export const MODE_ORDER: ModeId[] = ['classic', 'reverse', 'timed', 'endless', 'visual', 'daily'];
+/** Board sizes (tiles per side) the game supports. */
+export const MIN_GRID = 2;
+export const MAX_GRID = 6;
+export const GRID_SIZES = [2, 3, 4, 5, 6] as const;
+export type GridSize = (typeof GRID_SIZES)[number];
+
+/** Practice area: everything the player can choose. */
+export interface PracticeConfig {
+  size: GridSize;
+  /** Tiles in the first round. */
+  length: number;
+  speed: 'slow' | 'normal' | 'fast';
+  order: 'forward' | 'reverse' | 'mirror';
+  /** Every cleared round adds one tile. */
+  grow: boolean;
+  /** Show the tiles the player misses most often more often. */
+  focus: boolean;
+}
+
+export const defaultPractice = (): PracticeConfig => ({ size: 3, length: 3, speed: 'normal', order: 'forward', grow: true, focus: false });
+
+/** Longest practice sequence for a board (tiles may repeat, never twice in a row). */
+export const practiceMaxLength = (size: number): number => Math.min(16, Math.max(4, size * size));
+
+/** The four colours of the Colour mode: blue / orange / pink / yellow (distinct for most colour-vision types). */
+export const COLOR_SET = [0x4c8dff, 0xffa24c, 0xff5fa2, 0xffe15c] as const;
+export const COLOR_KEYS = ['blue', 'orange', 'pink', 'yellow'] as const;
 
 export interface LevelConfig {
   level: number;
@@ -14,16 +40,23 @@ export interface LevelConfig {
   gap: number;
   /** Input time limit in seconds (Timed mode), 0 = none. */
   timeLimit: number;
+  /** Board size (tiles per side). */
+  size: number;
+  /** Colour mode: number of colours in play. */
+  colors?: number;
 }
 
 export interface ModeDef {
   id: ModeId;
-  /** Lives per run. */
+  /** Lives per run; 0 = unlimited (the run ends when the player stops it). */
   lives: number;
   /** A run can be left and continued later from the menu. */
   resumable: boolean;
-  /** forward: repeat in order · reverse: repeat backwards · set: any order (positions only). */
-  order: 'forward' | 'reverse' | 'set';
+  /**
+   * forward: repeat in order · reverse: repeat backwards · set: any order (positions only)
+   * mirror: repeat in order on the horizontally mirrored tiles · color: only the tiles of one colour, in order.
+   */
+  order: 'forward' | 'reverse' | 'set' | 'mirror' | 'color';
   /** fresh: new sequence every level · cumulative: previous sequence + one tile · seeded: date-based. */
   sequence: 'fresh' | 'cumulative' | 'seeded';
   /** Score multiplier for correct picks. */
@@ -32,6 +65,8 @@ export interface ModeDef {
   finalLevel: number;
   /** Tiles shown simultaneously instead of one after another. */
   simultaneous: boolean;
+  /** Casual modes (Relax, Practice) never count towards global records. */
+  casual?: boolean;
 }
 
 export const MODES: Record<ModeId, ModeDef> = {
@@ -41,7 +76,27 @@ export const MODES: Record<ModeId, ModeDef> = {
   endless: { id: 'endless', lives: 1, resumable: false, order: 'forward', sequence: 'cumulative', multiplier: 1, finalLevel: 0, simultaneous: false },
   visual: { id: 'visual', lives: 3, resumable: true, order: 'set', sequence: 'fresh', multiplier: 1, finalLevel: 0, simultaneous: true },
   daily: { id: 'daily', lives: 3, resumable: false, order: 'forward', sequence: 'seeded', multiplier: 1, finalLevel: 6, simultaneous: false },
+  mirror: { id: 'mirror', lives: 3, resumable: true, order: 'mirror', sequence: 'fresh', multiplier: 1.25, finalLevel: 0, simultaneous: false },
+  color: { id: 'color', lives: 3, resumable: true, order: 'color', sequence: 'fresh', multiplier: 1.2, finalLevel: 0, simultaneous: false },
+  grow: { id: 'grow', lives: 3, resumable: true, order: 'forward', sequence: 'fresh', multiplier: 1, finalLevel: 0, simultaneous: false },
+  relax: { id: 'relax', lives: 0, resumable: false, order: 'forward', sequence: 'fresh', multiplier: 0.5, finalLevel: 0, simultaneous: false, casual: true },
+  practice: { id: 'practice', lives: 0, resumable: false, order: 'forward', sequence: 'fresh', multiplier: 0.5, finalLevel: 0, simultaneous: false, casual: true },
 };
+
+/** Grid Journey (grow): board size and tiles per level — 2×2 → 3×3 → 4×4 → 5×5 → 6×6. */
+const GROW_TABLE: Array<[number, number]> = [
+  [2, 2], [2, 3], [3, 3], [3, 4], [3, 5], [4, 5], [4, 6], [4, 7], [5, 7], [5, 8], [5, 9], [6, 9],
+];
+export function growStep(level: number): { size: number; count: number } {
+  const lv = Math.max(1, Math.floor(level));
+  if (lv <= GROW_TABLE.length) {
+    const [size, count] = GROW_TABLE[lv - 1];
+    return { size, count };
+  }
+  return { size: 6, count: Math.min(36, 9 + lv - GROW_TABLE.length) };
+}
+/** First Grid Journey level played on each board size. */
+export const growLevelForSize = (size: number): number => GROW_TABLE.findIndex(([s]) => s === size) + 1 || GROW_TABLE.length;
 
 export function isModeId(v: unknown): v is ModeId {
   return typeof v === 'string' && v in MODES;
@@ -50,38 +105,56 @@ export function isModeId(v: unknown): v is ModeId {
 /** The original difficulty curve: level 1 = 3 tiles, +1 per level, 500 ms per tile up to level 5. */
 function classicCurve(level: number): { count: number; show: number; gap: number } {
   const lv = Math.max(1, Math.floor(level));
-  const count = Math.min(GRID_SIZE, 3 + lv - 1);
+  const count = Math.min(16, 3 + lv - 1);
   const over = Math.max(0, lv - 5);
   const show = Math.max(0.3, 0.5 - over * 0.018);
   const gap = Math.max(0.14, 0.24 - over * 0.008);
   return { count, show, gap };
 }
 
-/** Difficulty for every mode. Classic, Reverse and Daily keep the original curve unchanged. */
-export function levelConfig(mode: ModeId, level: number): LevelConfig {
+/** Difficulty for every mode. Classic, Reverse and Daily keep the original curve unchanged (4×4). */
+export function levelConfig(mode: ModeId, level: number, practice: PracticeConfig = defaultPractice()): LevelConfig {
   const lv = Math.max(1, Math.floor(level));
   switch (mode) {
     case 'timed': {
       const c = classicCurve(lv);
       // Generous at first (≈0.9 s per tile + 1.5 s), tightening to 0.55 s per tile.
       const perTile = Math.max(0.55, 0.9 - 0.025 * (lv - 1));
-      return { level: lv, ...c, timeLimit: Math.round((1.5 + c.count * perTile) * 10) / 10 };
+      return { level: lv, ...c, timeLimit: Math.round((1.5 + c.count * perTile) * 10) / 10, size: 4 };
     }
     case 'endless': {
       // Cumulative sequence: level 1 = 3 tiles, every level adds one; playback speeds up gently.
       const count = 2 + lv;
       const show = Math.max(0.28, 0.5 - 0.01 * (lv - 1));
       const gap = Math.max(0.12, 0.24 - 0.006 * (lv - 1));
-      return { level: lv, count, show, gap, timeLimit: 0 };
+      return { level: lv, count, show, gap, timeLimit: 0, size: 4 };
     }
     case 'visual': {
       // Whole pattern flashes at once. Up to 12 tiles, then the display time shrinks.
       const count = Math.min(12, 2 + lv);
       const show = Math.max(0.7, 1 + 0.1 * count - 0.04 * (lv - 1));
-      return { level: lv, count, show, gap: 0, timeLimit: 0 };
+      return { level: lv, count, show, gap: 0, timeLimit: 0, size: 4 };
+    }
+    case 'color': {
+      // More tiles and more colours as levels go by; a little more time to read colours.
+      const count = Math.min(12, 3 + lv);
+      const colors = lv <= 3 ? 2 : lv <= 7 ? 3 : 4;
+      const c = classicCurve(lv);
+      return { level: lv, count, show: c.show + 0.08, gap: c.gap + 0.04, timeLimit: 0, size: 4, colors };
+    }
+    case 'grow': {
+      const g = growStep(lv);
+      const c = classicCurve(lv);
+      return { level: lv, count: g.count, show: c.show, gap: c.gap, timeLimit: 0, size: g.size };
+    }
+    case 'practice': {
+      const p = practice;
+      const count = Math.min(practiceMaxLength(p.size), p.length + (p.grow ? lv - 1 : 0));
+      const speed = p.speed === 'slow' ? [0.85, 0.38] : p.speed === 'fast' ? [0.34, 0.14] : [0.5, 0.24];
+      return { level: lv, count, show: speed[0], gap: speed[1], timeLimit: 0, size: p.size };
     }
     default:
-      return { level: lv, ...classicCurve(lv), timeLimit: 0 };
+      return { level: lv, ...classicCurve(lv), timeLimit: 0, size: 4 };
   }
 }
 

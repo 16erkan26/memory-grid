@@ -44,16 +44,54 @@ npm run preview    # üretim derlemesini yerelde sun
 | Sonsuz | Kümülatif sıra (her seviyede sona 1 kare eklenir) — ilk hatada biter | 1 |
 | Görsel Hafıza | Kareler aynı anda yanar, sıra fark etmez | 3 |
 | Günlük | Tarihe göre herkes için aynı 6 seviye; günlük skor, seri, takvim | 3 |
+| Ayna | Gösterilen karelerin yatay aynasına (sol↔sağ) sırayla dokunulur; ×1,25 puan | 3 |
+| Renkli Hafıza | Kareler 2–4 farklı renkte yanar; yalnızca istenen renktekiler sırayla girilir; ×1,2 puan | 3 |
+| Izgara Yolculuğu | 2×2'den başlar, seviyeler ilerledikçe 3×3, 4×4, 5×5 ve 6×6'ya büyür | 3 |
+| Rahat | Hata hak götürmez, aynı sıra tekrar gösterilir; "Bitir ve kaydet" ile biter; yarım XP | ∞ |
+| Antrenman | Izgara (2×2–6×6), sıra uzunluğu, hız, yön (ileri/ters/ayna), büyüme ve zayıf karelere odak seçilir | ∞ |
 
-Her modun skoru, rekoru ve devam eden oyunu ayrı tutulur.
+Her modun skoru, rekoru ve devam eden oyunu ayrı tutulur. Rahat ve Antrenman genel rekora ve en yüksek
+seviyeye sayılmaz (yalnızca kendi istatistiklerine işlenir).
+
+### Ödüller ve ilerleme
+
+- 5×5 ızgara oyuncu seviyesi 3'te, 6×6 seviye 5'te açılır (Antrenman); Piyano ses paketi seviye 7'de, Kristal seviye 9'da.
+- Yeni rozetler: "Izgara Ustası" (Izgara Yolculuğu'nda 6×6'ya ulaş), "Antrenman Sever" (antrenmanda 50 seviye).
+- Yeni görevler: günlük "Antrenmanda 5 tur tamamla", haftalık "Izgara Yolculuğu'nda 5×5'e ulaş" ve "Ayna, Renkli ve Yolculuk modlarını oyna".
+
+### Öğrenmeye yardım
+
+- **Yavaş tekrar:** Hatadan sonra aynı sıra 1,6 kat yavaş gösterilir (Ayarlar → Oynanış'tan kapatılabilir).
+- **Zorlandığın kareler:** Her ızgara boyutu için hangi karenin ne sıklıkla kaçırıldığı ısı haritası ve
+  tablo olarak İstatistik sayfasında görünür; "Bu kareleri çalış" antrenmanı bu kareleri daha sık gösterir.
+
+### Ses
+
+Ses paketleri: Yumuşak, Cam, Ahşap, Piyano, Kristal. Doğru seri büyüdükçe cevap tonu majör gamda yükselir;
+seviye atlamada kısa bir melodi çalar.
+
+### Erişilebilirlik
+
+- Yüksek Kontrast teması: renk körlüğüne uygun mavi/turuncu (Okabe–Ito) çifti, sarı vurgu.
+- Yazı boyutu: Normal / Büyük (tüm yazılar orantılı büyür).
+- VoiceOver / TalkBack: kareler görünmez erişilebilir düğmelerle "satır, sütun" olarak okunur ve seçilir;
+  gösterilen kareler ve durum değişiklikleri duyurulur.
+
+### Uygulama olarak yükleme (PWA)
+
+- **Android / masaüstü Chrome:** Ana sayfadaki "Uygulama olarak yükle" kartı veya Ayarlar'daki düğme,
+  tarayıcının kendi yükleme penceresini açar. Yüklenince tam ekran açılır ve çevrimdışı çalışır.
+- **iPhone Safari:** Apple, sitelerin yükleme penceresi açmasına izin vermez; uygulama Paylaş → "Ana Ekrana Ekle"
+  adımlarını gösterir.
+- Android'de geri tuşu: oyun sırasında duraklatma ekranını açar, açık pencereyi kapatır.
 
 ## Ekranlar
 
 Ana sayfa (günlük hedef, mod kartları, görevler, rozetler, haftalık performans), İstatistik (genel /
 30 gün / 7 gün, haftalık ve aylık grafik, aktivite takvimi, doğruluk göstergesi, mod karşılaştırma,
 tablo görünümü), Görevler (günlük, haftalık, uzun vadeli, ödül yolu), Profil (seviye, XP, 12 rozet,
-modlara göre en iyiler, geçmiş), Ayarlar (6 tema, kare görünümü, efekt, animasyon yoğunluğu, azaltılmış
-hareket, ses paketi, titreşim, dil, kalite).
+modlara göre en iyiler, geçmiş), Ayarlar (7 tema, kare görünümü, efekt, animasyon yoğunluğu, azaltılmış
+hareket, yavaş tekrar, yazı boyutu, ses paketi, titreşim, dil, kalite, uygulama yükleme).
 
 ## Kayıt (LocalStorage)
 
@@ -107,10 +145,13 @@ kalıcı bir sayaç görünür. Değerler gerçek ölçümdür; 120 FPS ancak 12
 
 Headless Chromium (SwiftShader yazılım GPU'su) ile iPhone SE, iPhone 13, iPhone 15 Pro Max, Pixel 7,
 iPhone yatay ve iPad Mini emülasyonlarında: düzen/taşma, dokunma hedefi boyutları, tam oyun akışı,
-kilitler, çift dokunma, kayıt, sekme gizleme/devam, döndürme, üretim derlemesi. Konsol hatası yok.
+kilitler, çift dokunma, kayıt, sekme gizleme/devam, döndürme, üretim derlemesi. Yeni modlar gerçek dokunma
+olaylarıyla oynatıldı; 2×2'den 6×6'ya tüm ızgaralarda dokunuşların doğru kareye gittiği, büyük yazıda taşma
+olmadığı, PWA'nın Chrome'da yüklenebilir sayıldığı ve çevrimdışı açıldığı doğrulandı. Konsol hatası yok.
 
 Bu ortamda **yapılamayanlar:** gerçek iPhone Safari (WebKit) ve gerçek Android cihaz testi, gerçek
-120 Hz ölçümü, ses çıkışının kulakla dinlenmesi, titreşimin hissedilmesi. Bunlar gerçek cihazda
+120 Hz ölçümü, ses çıkışının kulakla dinlenmesi, titreşimin hissedilmesi, gerçek VoiceOver/TalkBack ile
+kullanım, Android'de gerçek yükleme. Bunlar gerçek cihazda
 doğrulanmalıdır (`npm run dev` sonrası telefondan LAN adresiyle açılabilir).
 
 ## Tek dosya (çift tıkla çalışan HTML)
@@ -124,5 +165,6 @@ Tüm JS, CSS ve ikon tek bir HTML dosyasına gömülür; sunucu gerekmez, dosyay
 ## GitHub Pages
 
 Kökteki `index.html` ve `docs/index.html`, oyunun tek dosyalık (her şey gömülü) sürümüdür; kaynak giriş
-dosyası `dev.html`'dir. Pages ayarında `main` dalı ile `/ (root)` veya `/docs` seçilmesi fark etmez, ikisi de çalışır.
+dosyası `dev.html`'dir. Pages ayarında `main` dalı ile `/ (root)` veya `/docs` seçilmesi fark etmez, ikisi de çalışır. PWA dosyaları
+(`manifest.webmanifest`, `sw.js`, `icons/`) her iki konuma da kopyalanır; `sw.js` her derlemede yeni önbellek adı alır.
 Güncellemek için: `npm run build:single`, sonra commit + push.

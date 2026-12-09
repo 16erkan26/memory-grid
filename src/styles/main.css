@@ -5,6 +5,8 @@
    ========================================================================== */
 
 :root {
+  /* Text scale (Settings → Accessibility → Text size). */
+  --fs: 1;
   /* Obsidian Mint defaults (overridden at runtime by the active theme). */
   --bg: #080b10;
   --bg-2: #0d1420;
@@ -71,7 +73,7 @@ body {
 body {
   color: var(--text);
   font-family: var(--font);
-  font-size: 15px;
+  font-size: calc(15px * var(--fs));
   line-height: 1.35;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -145,7 +147,7 @@ button:focus-visible,
   background: var(--bg);
   transition: opacity 0.6s var(--ease-out);
   color: var(--text-2);
-  font-size: 14px;
+  font-size: calc(14px * var(--fs));
   text-align: center;
   padding: 24px;
 }
@@ -173,7 +175,7 @@ button:focus-visible,
    Shared components
    ========================================================================== */
 .eyebrow {
-  font-size: 11px;
+  font-size: calc(11px * var(--fs));
   letter-spacing: 0.16em;
   text-transform: uppercase;
   color: var(--text-3);
@@ -189,11 +191,11 @@ button:focus-visible,
   box-shadow: 0 1px 2px rgba(20, 30, 50, 0.04);
 }
 .card-title {
-  font-size: 15px;
+  font-size: calc(15px * var(--fs));
   font-weight: 600;
 }
 .card-sub {
-  font-size: 12px;
+  font-size: calc(12px * var(--fs));
   color: var(--text-2);
   margin-top: 2px;
 }
@@ -209,12 +211,12 @@ button:focus-visible,
   margin: 26px 2px 10px;
 }
 .section-title {
-  font-size: 17px;
+  font-size: calc(17px * var(--fs));
   font-weight: 650;
   letter-spacing: -0.01em;
 }
 .section-meta {
-  font-size: 12px;
+  font-size: calc(12px * var(--fs));
   color: var(--text-3);
   text-align: right;
 }
@@ -224,7 +226,7 @@ button:focus-visible,
   gap: 2px;
   min-height: 32px;
   padding: 0 2px 0 8px;
-  font-size: 13px;
+  font-size: calc(13px * var(--fs));
   font-weight: 600;
   color: var(--accent);
   border-radius: 10px;
@@ -242,7 +244,7 @@ button:focus-visible,
   height: 32px;
   padding: 0 11px 0 9px;
   border-radius: 999px;
-  font-size: 14px;
+  font-size: calc(14px * var(--fs));
   font-weight: 650;
   font-variant-numeric: tabular-nums;
   color: var(--text-2);
@@ -288,7 +290,7 @@ button:focus-visible,
 }
 .xp-pill {
   flex: none;
-  font-size: 11.5px;
+  font-size: calc(11.5px * var(--fs));
   font-weight: 700;
   color: var(--accent);
   background: var(--accent-faint);
@@ -327,7 +329,7 @@ button:focus-visible,
   gap: 8px;
   padding: 26px 20px;
   color: var(--text-2);
-  font-size: 13.5px;
+  font-size: calc(13.5px * var(--fs));
 }
 .empty-card.plain {
   background: none;
@@ -335,7 +337,7 @@ button:focus-visible,
 }
 .empty-card strong {
   color: var(--text);
-  font-size: 15px;
+  font-size: calc(15px * var(--fs));
 }
 .empty-icon {
   display: grid;
@@ -347,7 +349,7 @@ button:focus-visible,
   background: var(--surface-2);
 }
 .empty-note {
-  font-size: 13px;
+  font-size: calc(13px * var(--fs));
   color: var(--text-2);
   padding: 10px 2px 2px;
 }
@@ -374,11 +376,11 @@ button:focus-visible,
 }
 .avatar-letter {
   font-weight: 700;
-  font-size: 19px;
+  font-size: calc(19px * var(--fs));
   color: var(--text);
 }
 .avatar-lg .avatar-letter {
-  font-size: 30px;
+  font-size: calc(30px * var(--fs));
 }
 .avatar-level {
   position: absolute;
@@ -388,7 +390,7 @@ button:focus-visible,
   height: 20px;
   padding: 0 5px;
   border-radius: 10px;
-  font-size: 11px;
+  font-size: calc(11px * var(--fs));
   font-weight: 800;
   line-height: 20px;
   text-align: center;
@@ -400,7 +402,7 @@ button:focus-visible,
   min-width: 26px;
   height: 26px;
   line-height: 26px;
-  font-size: 13px;
+  font-size: calc(13px * var(--fs));
   border-radius: 13px;
 }
 
@@ -447,7 +449,7 @@ button:focus-visible,
   min-height: 52px;
   padding: 0 24px;
   border-radius: var(--r-md);
-  font-size: 15px;
+  font-size: calc(15px * var(--fs));
   font-weight: 700;
   letter-spacing: 0.1em;
   transition:
@@ -521,7 +523,7 @@ button:focus-visible,
 .btn-ghost {
   color: var(--text-2);
   min-height: 44px;
-  font-size: 13px;
+  font-size: calc(13px * var(--fs));
   letter-spacing: 0.04em;
   font-weight: 600;
 }
@@ -532,7 +534,7 @@ button:focus-visible,
 .btn-small {
   min-height: 40px;
   padding: 0 16px;
-  font-size: 13px;
+  font-size: calc(13px * var(--fs));
   letter-spacing: 0.04em;
   border-radius: var(--r-sm);
 }
@@ -542,7 +544,7 @@ button:focus-visible,
   color: var(--error);
   background: color-mix(in srgb, var(--error) 8%, transparent);
   border: 1px solid color-mix(in srgb, var(--error) 26%, transparent);
-  font-size: 13px;
+  font-size: calc(13px * var(--fs));
   letter-spacing: 0.04em;
   min-height: 48px;
 }
@@ -659,7 +661,7 @@ button:focus-visible,
   gap: 8px;
 }
 .page-title {
-  font-size: 28px;
+  font-size: calc(28px * var(--fs));
   font-weight: 750;
   letter-spacing: -0.025em;
 }
@@ -685,7 +687,7 @@ button:focus-visible,
   box-shadow: 0 0 10px var(--accent-glow);
 }
 .logo-text {
-  font-size: 14px;
+  font-size: calc(14px * var(--fs));
   font-weight: 600;
   letter-spacing: 0.3em;
   color: var(--text);
@@ -730,7 +732,7 @@ button:focus-visible,
   justify-content: center;
   gap: 3px;
   color: var(--text-3);
-  font-size: 11px;
+  font-size: calc(11px * var(--fs));
   font-weight: 600;
   letter-spacing: 0.01em;
   transition: color 0.2s;
@@ -788,11 +790,11 @@ button:focus-visible,
   min-width: 0;
 }
 .greet-hi {
-  font-size: 13px;
+  font-size: calc(13px * var(--fs));
   color: var(--text-2);
 }
 .greet-name {
-  font-size: 22px;
+  font-size: calc(22px * var(--fs));
   font-weight: 750;
   letter-spacing: -0.02em;
   white-space: nowrap;
@@ -801,7 +803,7 @@ button:focus-visible,
 }
 .greet-sub {
   margin-top: 2px;
-  font-size: 12.5px;
+  font-size: calc(12.5px * var(--fs));
   color: var(--text-2);
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -823,7 +825,7 @@ button:focus-visible,
   transform: scale(0.95);
 }
 .goal-cap {
-  font-size: 10px;
+  font-size: calc(10px * var(--fs));
   font-weight: 650;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -846,7 +848,7 @@ button:focus-visible,
     conic-gradient(var(--accent) var(--p), var(--hairline-strong) 0);
 }
 .goal-ring-text {
-  font-size: 13px;
+  font-size: calc(13px * var(--fs));
   font-weight: 750;
   color: var(--text);
   font-variant-numeric: tabular-nums;
@@ -879,7 +881,7 @@ button:focus-visible,
   display: flex;
   align-items: center;
   gap: 10px;
-  font-size: 17px;
+  font-size: calc(17px * var(--fs));
   font-weight: 700;
   letter-spacing: -0.01em;
   min-width: 0;
@@ -905,7 +907,7 @@ button:focus-visible,
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 13px;
+  font-size: calc(13px * var(--fs));
   font-weight: 600;
   color: var(--success);
   margin-bottom: 8px;
@@ -932,14 +934,14 @@ button:focus-visible,
 .kpi .label,
 .stat-tile .label,
 .hud-label {
-  font-size: 11px;
+  font-size: calc(11px * var(--fs));
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--text-3);
   font-weight: 600;
 }
 .hero-stat .value {
-  font-size: 20px;
+  font-size: calc(20px * var(--fs));
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
@@ -954,7 +956,7 @@ button:focus-visible,
 .btn-play {
   min-height: 58px;
   border-radius: 18px;
-  font-size: 16px;
+  font-size: calc(16px * var(--fs));
   letter-spacing: 0.24em;
 }
 .btn-continue {
@@ -968,7 +970,7 @@ button:focus-visible,
   gap: 10px;
 }
 .continue-info {
-  font-size: 11.5px;
+  font-size: calc(11.5px * var(--fs));
   font-weight: 600;
   letter-spacing: 0.06em;
   opacity: 0.75;
@@ -1006,13 +1008,13 @@ button:focus-visible,
     0 8px 24px color-mix(in srgb, var(--accent) 12%, transparent);
 }
 .mode-name {
-  font-size: 14px;
+  font-size: calc(14px * var(--fs));
   font-weight: 650;
   line-height: 1.2;
 }
 .mode-sub {
   margin-top: auto;
-  font-size: 11.5px;
+  font-size: calc(11.5px * var(--fs));
   color: var(--text-2);
   font-variant-numeric: tabular-nums;
 }
@@ -1079,7 +1081,7 @@ button:focus-visible,
   min-width: 0;
 }
 .quest-name {
-  font-size: 14px;
+  font-size: calc(14px * var(--fs));
   font-weight: 550;
 }
 .quest-row.done .quest-name {
@@ -1087,13 +1089,13 @@ button:focus-visible,
 }
 .quest-desc,
 .quest-meta {
-  font-size: 12px;
+  font-size: calc(12px * var(--fs));
   color: var(--text-2);
   margin-top: -3px;
 }
 .quest-count {
   flex: none;
-  font-size: 12.5px;
+  font-size: calc(12.5px * var(--fs));
   color: var(--text-2);
   font-variant-numeric: tabular-nums;
 }
@@ -1110,7 +1112,7 @@ button:focus-visible,
   align-items: center;
   gap: 6px;
   min-width: 76px;
-  font-size: 11.5px;
+  font-size: calc(11.5px * var(--fs));
   font-weight: 600;
   text-align: center;
   color: var(--text-2);
@@ -1126,10 +1128,10 @@ button:focus-visible,
   gap: 2px;
 }
 .badge-empty strong {
-  font-size: 14px;
+  font-size: calc(14px * var(--fs));
 }
 .badge-empty small {
-  font-size: 12.5px;
+  font-size: calc(12.5px * var(--fs));
   color: var(--text-2);
 }
 
@@ -1148,7 +1150,7 @@ button:focus-visible,
   gap: 2px;
 }
 .kpi .value {
-  font-size: 20px;
+  font-size: calc(20px * var(--fs));
   font-weight: 650;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -1184,7 +1186,7 @@ button:focus-visible,
   min-width: 0;
 }
 .stat-tile .value {
-  font-size: 22px;
+  font-size: calc(22px * var(--fs));
   font-weight: 650;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.01em;
@@ -1217,7 +1219,7 @@ button:focus-visible,
   display: flex;
   flex-direction: column;
   gap: 6px;
-  font-size: 13px;
+  font-size: calc(13px * var(--fs));
 }
 .mini-dl div {
   display: flex;
@@ -1244,7 +1246,7 @@ button:focus-visible,
 }
 .mini-toggle {
   flex: none;
-  font-size: 12px;
+  font-size: calc(12px * var(--fs));
   font-weight: 600;
   color: var(--text-2);
   padding: 6px 10px;
@@ -1274,12 +1276,12 @@ button:focus-visible,
 }
 .chart-tick {
   fill: var(--text-3);
-  font-size: 10px;
+  font-size: calc(10px * var(--fs));
   font-family: var(--font);
 }
 .chart-value {
   fill: var(--text);
-  font-size: 11px;
+  font-size: calc(11px * var(--fs));
   font-weight: 650;
   font-family: var(--font);
 }
@@ -1341,7 +1343,7 @@ button:focus-visible,
   justify-content: flex-end;
   gap: 4px;
   margin-top: 8px;
-  font-size: 11px;
+  font-size: calc(11px * var(--fs));
   color: var(--text-3);
 }
 .heat-legend i {
@@ -1381,7 +1383,7 @@ button:focus-visible,
 }
 .ring-text {
   fill: var(--text);
-  font-size: 22px;
+  font-size: calc(22px * var(--fs));
   font-weight: 700;
   font-family: var(--font);
 }
@@ -1395,7 +1397,7 @@ button:focus-visible,
   grid-template-columns: minmax(78px, 34%) 1fr auto;
   align-items: center;
   gap: 10px;
-  font-size: 13px;
+  font-size: calc(13px * var(--fs));
   cursor: pointer;
 }
 .hbar-label {
@@ -1430,7 +1432,7 @@ button:focus-visible,
   max-width: 260px;
   padding: 7px 10px;
   border-radius: 10px;
-  font-size: 12px;
+  font-size: calc(12px * var(--fs));
   font-weight: 550;
   color: var(--text);
   background: var(--surface-2);
@@ -1452,12 +1454,12 @@ button:focus-visible,
 .data-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 13px;
+  font-size: calc(13px * var(--fs));
   font-variant-numeric: tabular-nums;
 }
 .data-table th {
   text-align: left;
-  font-size: 11px;
+  font-size: calc(11px * var(--fs));
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -1471,7 +1473,7 @@ button:focus-visible,
 }
 .disclaimer {
   margin: 22px 4px 0;
-  font-size: 12px;
+  font-size: calc(12px * var(--fs));
   line-height: 1.5;
   color: var(--text-3);
   text-align: center;
@@ -1501,7 +1503,7 @@ button:focus-visible,
   width: 32px;
   height: 32px;
   border-radius: 10px;
-  font-size: 13px;
+  font-size: calc(13px * var(--fs));
   font-weight: 750;
   color: var(--text-2);
   background: var(--surface-2);
@@ -1524,11 +1526,11 @@ button:focus-visible,
   flex-direction: column;
 }
 .track-item small {
-  font-size: 11px;
+  font-size: calc(11px * var(--fs));
   color: var(--text-3);
 }
 .track-item strong {
-  font-size: 14px;
+  font-size: calc(14px * var(--fs));
   font-weight: 600;
 }
 .track-lock {
@@ -1536,7 +1538,7 @@ button:focus-visible,
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 11.5px;
+  font-size: calc(11.5px * var(--fs));
   color: var(--text-3);
 }
 .profile-head {
@@ -1559,7 +1561,7 @@ button:focus-visible,
   min-width: 0;
 }
 .profile-name {
-  font-size: 22px;
+  font-size: calc(22px * var(--fs));
   font-weight: 750;
   letter-spacing: -0.02em;
   white-space: nowrap;
@@ -1574,13 +1576,13 @@ button:focus-visible,
   border-radius: var(--r-sm);
   border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
   background: var(--surface-2);
-  font-size: 16px;
+  font-size: calc(16px * var(--fs));
   -webkit-user-select: text;
   user-select: text;
   outline: none;
 }
 .profile-level {
-  font-size: 13px;
+  font-size: calc(13px * var(--fs));
   font-weight: 650;
   color: var(--accent);
 }
@@ -1592,7 +1594,7 @@ button:focus-visible,
   font-weight: 500;
 }
 .profile-next {
-  font-size: 12px;
+  font-size: calc(12px * var(--fs));
   color: var(--text-2);
 }
 .xp-bar {
@@ -1619,13 +1621,13 @@ button:focus-visible,
   min-width: 0;
 }
 .stat-chip .value {
-  font-size: 18px;
+  font-size: calc(18px * var(--fs));
   font-weight: 700;
   color: var(--text);
   font-variant-numeric: tabular-nums;
 }
 .stat-chip .label {
-  font-size: 10.5px;
+  font-size: calc(10.5px * var(--fs));
   line-height: 1.2;
   color: var(--text-2);
 }
@@ -1651,7 +1653,7 @@ button:focus-visible,
   height: 36px;
 }
 .badge-name {
-  font-size: 11.5px;
+  font-size: calc(11.5px * var(--fs));
   font-weight: 650;
   line-height: 1.2;
 }
@@ -1659,7 +1661,7 @@ button:focus-visible,
   color: var(--text-2);
 }
 .badge-desc {
-  font-size: 10.5px;
+  font-size: calc(10.5px * var(--fs));
   color: var(--text-3);
   font-variant-numeric: tabular-nums;
   min-height: 1em;
@@ -1687,14 +1689,14 @@ button:focus-visible,
   flex-direction: column;
   gap: 2px;
   min-width: 0;
-  font-size: 14px;
+  font-size: calc(14px * var(--fs));
   font-weight: 600;
 }
 .best-name small,
 .history-main small,
 .best-val small,
 .history-val small {
-  font-size: 12px;
+  font-size: calc(12px * var(--fs));
   font-weight: 500;
   color: var(--text-2);
 }
@@ -1762,7 +1764,7 @@ button:focus-visible,
   gap: 3px;
 }
 .hud-value {
-  font-size: 22px;
+  font-size: calc(22px * var(--fs));
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   display: inline-block;
@@ -1784,7 +1786,7 @@ button:focus-visible,
   gap: 3px;
 }
 .hud-score-value {
-  font-size: 36px;
+  font-size: calc(36px * var(--fs));
   line-height: 1;
   font-weight: 300;
   letter-spacing: 0.01em;
@@ -1796,7 +1798,7 @@ button:focus-visible,
   top: 100%;
   margin-top: 6px;
   transform: translate(-50%, 0);
-  font-size: 13px;
+  font-size: calc(13px * var(--fs));
   font-weight: 700;
   color: var(--success);
   opacity: 0;
@@ -1840,7 +1842,7 @@ button:focus-visible,
   height: 28px;
   padding: 0 10px;
   border-radius: 999px;
-  font-size: 12px;
+  font-size: calc(12px * var(--fs));
   font-weight: 600;
   background: var(--surface);
   border: 1px solid var(--hairline);
@@ -1853,7 +1855,7 @@ button:focus-visible,
   color: var(--accent-2);
 }
 .hud-mini-label {
-  font-size: 10.5px;
+  font-size: calc(10.5px * var(--fs));
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--text-3);
@@ -1893,7 +1895,7 @@ button:focus-visible,
 .hud-timer-text {
   min-width: 46px;
   text-align: right;
-  font-size: 13px;
+  font-size: calc(13px * var(--fs));
   font-weight: 650;
   font-variant-numeric: tabular-nums;
 }
@@ -1942,7 +1944,7 @@ button:focus-visible,
   min-height: 52px;
 }
 .hud-status-text {
-  font-size: 13px;
+  font-size: calc(13px * var(--fs));
   font-weight: 700;
   letter-spacing: 0.2em;
   margin-right: -0.2em;
@@ -1968,7 +1970,7 @@ button:focus-visible,
 }
 .hud-progress {
   min-height: 17px;
-  font-size: 12.5px;
+  font-size: calc(12.5px * var(--fs));
   color: var(--text-3);
   font-variant-numeric: tabular-nums;
 }
@@ -2049,7 +2051,7 @@ button:focus-visible,
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 12px;
+  font-size: calc(12px * var(--fs));
   font-weight: 650;
   color: var(--accent);
   margin-bottom: 8px;
@@ -2062,7 +2064,7 @@ button:focus-visible,
 }
 .result-score {
   margin-top: 8px;
-  font-size: 56px;
+  font-size: calc(56px * var(--fs));
   line-height: 1;
   font-weight: 200;
   letter-spacing: 0.01em;
@@ -2070,7 +2072,7 @@ button:focus-visible,
 }
 .result-sub {
   margin-top: 6px;
-  font-size: 12px;
+  font-size: calc(12px * var(--fs));
   color: var(--text-3);
   letter-spacing: 0.04em;
 }
@@ -2081,7 +2083,7 @@ button:focus-visible,
   overflow: hidden;
   padding: 0 12px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: calc(11px * var(--fs));
   font-weight: 700;
   letter-spacing: 0.16em;
   text-transform: uppercase;
@@ -2124,7 +2126,7 @@ button:focus-visible,
   justify-content: space-between;
 }
 .result-cell dt {
-  font-size: 10px;
+  font-size: calc(10px * var(--fs));
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--text-3);
@@ -2137,7 +2139,7 @@ button:focus-visible,
 }
 .result-cell dd {
   margin-top: 5px;
-  font-size: 18px;
+  font-size: calc(18px * var(--fs));
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
@@ -2157,7 +2159,7 @@ button:focus-visible,
 .xp-row {
   display: flex;
   justify-content: space-between;
-  font-size: 13px;
+  font-size: calc(13px * var(--fs));
   font-weight: 600;
 }
 .xp-gain {
@@ -2187,7 +2189,7 @@ button:focus-visible,
   gap: 6px;
   padding: 4px 10px 4px 4px;
   border-radius: 999px;
-  font-size: 12px;
+  font-size: calc(12px * var(--fs));
   font-weight: 600;
   background: var(--surface-2);
   border: 1px solid var(--hairline-strong);
@@ -2285,7 +2287,7 @@ button:focus-visible,
   min-height: 48px;
 }
 .sheet-title {
-  font-size: 19px;
+  font-size: calc(19px * var(--fs));
   font-weight: 700;
   letter-spacing: -0.01em;
 }
@@ -2330,7 +2332,7 @@ button:focus-visible,
   margin-top: 4px;
 }
 .mode-sheet-title {
-  font-size: 20px;
+  font-size: calc(20px * var(--fs));
   font-weight: 750;
 }
 .mode-facts {
@@ -2338,7 +2340,7 @@ button:focus-visible,
   display: flex;
   gap: 14px;
   margin-top: 4px;
-  font-size: 12.5px;
+  font-size: calc(12.5px * var(--fs));
   color: var(--text-2);
 }
 .mode-facts li {
@@ -2348,7 +2350,7 @@ button:focus-visible,
 }
 .mode-desc {
   margin-top: 14px;
-  font-size: 14.5px;
+  font-size: calc(14.5px * var(--fs));
   line-height: 1.5;
   color: var(--text-2);
 }
@@ -2365,14 +2367,14 @@ button:focus-visible,
   padding: 6px 0;
   border-radius: 10px;
   background: var(--surface-2);
-  font-size: 13px;
+  font-size: calc(13px * var(--fs));
   font-weight: 650;
   font-variant-numeric: tabular-nums;
   color: var(--text-2);
   border: 1px solid transparent;
 }
 .daily-day small {
-  font-size: 10px;
+  font-size: calc(10px * var(--fs));
   font-weight: 600;
   color: var(--text-3);
 }
@@ -2428,16 +2430,16 @@ button:focus-visible,
   flex-direction: column;
   gap: 2px;
   min-width: 0;
-  font-size: 14px;
+  font-size: calc(14px * var(--fs));
 }
 .inbox-main small {
-  font-size: 12px;
+  font-size: calc(12px * var(--fs));
   color: var(--text-2);
 }
 
 /* Settings */
 .set-heading {
-  font-size: 11.5px;
+  font-size: calc(11.5px * var(--fs));
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--text-3);
@@ -2474,19 +2476,19 @@ button:focus-visible,
   display: flex;
   flex-direction: column;
   gap: 2px;
-  font-size: 15px;
+  font-size: calc(15px * var(--fs));
 }
 .set-label small {
-  font-size: 12px;
+  font-size: calc(12px * var(--fs));
   color: var(--text-3);
 }
 .set-text {
-  font-size: 13px;
+  font-size: calc(13px * var(--fs));
   line-height: 1.5;
   color: var(--text-2);
 }
 .set-note {
-  font-size: 12px;
+  font-size: calc(12px * var(--fs));
   color: var(--warning);
   padding: 10px 0;
 }
@@ -2533,7 +2535,7 @@ button:focus-visible,
   min-height: 36px;
   padding: 0 8px;
   border-radius: 9px;
-  font-size: 13px;
+  font-size: calc(13px * var(--fs));
   font-weight: 600;
   color: var(--text-2);
   white-space: nowrap;
@@ -2567,7 +2569,7 @@ button:focus-visible,
   border-radius: 14px;
   background: var(--bg);
   border: 1px solid var(--hairline);
-  font-size: 11.5px;
+  font-size: calc(11.5px * var(--fs));
   font-weight: 600;
   text-align: center;
   color: var(--text-2);
@@ -2605,7 +2607,7 @@ button:focus-visible,
   gap: 3px;
   padding: 2px 6px;
   border-radius: 999px;
-  font-size: 10px;
+  font-size: calc(10px * var(--fs));
   color: #fff;
   background: rgba(0, 0, 0, 0.6);
 }
@@ -2618,7 +2620,7 @@ button:focus-visible,
 .dev-list {
   padding: 4px 0 10px;
   font-family: var(--mono);
-  font-size: 12px;
+  font-size: calc(12px * var(--fs));
 }
 .dev-list div {
   display: flex;
@@ -2629,7 +2631,7 @@ button:focus-visible,
 .dev-list dt {
   color: var(--text-3);
   font-family: var(--font);
-  font-size: 12.5px;
+  font-size: calc(12.5px * var(--fs));
   white-space: nowrap;
 }
 .dev-list dd {
@@ -2696,10 +2698,10 @@ button:focus-visible,
   flex-direction: column;
   gap: 1px;
   min-width: 0;
-  font-size: 14px;
+  font-size: calc(14px * var(--fs));
 }
 .toast-text small {
-  font-size: 12px;
+  font-size: calc(12px * var(--fs));
   color: var(--text-2);
   white-space: nowrap;
   overflow: hidden;
@@ -2716,7 +2718,7 @@ button:focus-visible,
   padding: 5px 9px;
   border-radius: 9px;
   font-family: var(--mono);
-  font-size: 10.5px;
+  font-size: calc(10.5px * var(--fs));
   line-height: 1.45;
   white-space: pre;
   color: #c8f0d6;
@@ -2748,7 +2750,7 @@ button:focus-visible,
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
   .greet-name {
-    font-size: 21px;
+    font-size: calc(21px * var(--fs));
   }
   .logo-text {
     letter-spacing: 0.2em;
@@ -2759,7 +2761,7 @@ button:focus-visible,
     min-height: 48px;
   }
   .hud-score-value {
-    font-size: 30px;
+    font-size: calc(30px * var(--fs));
   }
   .hud-dots {
     margin: 10px 0 2px;
@@ -2908,4 +2910,271 @@ button:focus-visible,
   .hero .hero-slot {
     margin: 4px auto 2px;
   }
+}
+
+
+/* ==========================================================================
+   Accessibility: large text, screen-reader helpers
+   ========================================================================== */
+.text-large {
+  --fs: 1.15;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* Accessible twin of the WebGL board: invisible and never hit-tested by touch, but
+   reachable by screen readers and the keyboard (a focused tile shows a ring). */
+.sr-grid {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: min(100%, 100cqh, 100%);
+  aspect-ratio: 1;
+  max-height: 100%;
+  display: grid;
+  grid-template-columns: repeat(var(--n, 4), 1fr);
+  gap: 3%;
+  pointer-events: none;
+}
+.sr-grid button {
+  opacity: 0;
+  border-radius: 14%;
+  pointer-events: none;
+}
+.sr-grid button:focus-visible {
+  opacity: 1;
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+  background: transparent;
+}
+.grid-slot[data-slot='game'] {
+  position: relative;
+  container-type: size;
+}
+
+/* ==========================================================================
+   Practice area, board-size chips, install card
+   ========================================================================== */
+.practice-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+}
+.practice-lead,
+.practice-meta {
+  font-size: calc(13px * var(--fs));
+  line-height: 1.45;
+  color: var(--text-2);
+}
+.practice-meta {
+  font-size: calc(12px * var(--fs));
+  color: var(--text-3);
+}
+.size-row {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+.size-chip {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 4px 8px;
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  border: 1px solid var(--hairline);
+  color: var(--text);
+  transition:
+    transform 0.18s var(--ease-out),
+    border-color 0.2s;
+}
+.size-chip:active {
+  transform: scale(0.96);
+}
+.size-chip.on {
+  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+.size-chip.locked {
+  color: var(--text-3);
+}
+.size-mini {
+  width: 30px;
+  height: 30px;
+  display: grid;
+  grid-template-columns: repeat(var(--n), 1fr);
+  gap: 2px;
+}
+.size-mini i {
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--text) 22%, transparent);
+}
+.size-chip.on .size-mini i {
+  background: color-mix(in srgb, var(--accent) 70%, transparent);
+}
+.size-chip.locked .size-mini i {
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+}
+.size-name {
+  font-size: calc(13px * var(--fs));
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.size-lock {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: calc(10px * var(--fs));
+  color: var(--text-3);
+  white-space: nowrap;
+}
+.install-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px;
+  margin-bottom: 18px;
+  border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--accent) 26%, transparent);
+}
+.install-card[hidden] {
+  display: none;
+}
+.install-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+.install-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+.install-text strong {
+  font-size: calc(14px * var(--fs));
+}
+.install-text small,
+.install-steps {
+  font-size: calc(12px * var(--fs));
+  line-height: 1.45;
+  color: var(--text-2);
+}
+.install-text .btn {
+  margin-top: 6px;
+}
+.icon-btn.ghost {
+  background: transparent;
+  border-color: transparent;
+}
+.segmented.wrap {
+  flex-wrap: wrap;
+}
+.segmented.wrap .seg {
+  flex: 1 1 30%;
+}
+.segmented.small .seg {
+  min-height: 30px;
+  font-size: calc(12px * var(--fs));
+}
+.stepper {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.stepper-value {
+  min-width: 2ch;
+  text-align: center;
+  font-size: calc(18px * var(--fs));
+  font-variant-numeric: tabular-nums;
+}
+.step-sign {
+  font-size: calc(20px * var(--fs));
+  line-height: 1;
+  color: var(--text);
+}
+.icon-btn:disabled {
+  opacity: 0.35;
+}
+
+/* ==========================================================================
+   Game: unlimited lives, colour target
+   ========================================================================== */
+.hud-lives.infinite {
+  display: flex;
+}
+.hud-lives.infinite b {
+  font-size: calc(18px * var(--fs));
+  line-height: 1;
+  color: var(--accent);
+}
+.hud-target {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--hairline-strong);
+  font-size: calc(13px * var(--fs));
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+.hud-target[hidden] {
+  display: none;
+}
+.hud-target i {
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+}
+
+/* ==========================================================================
+   Stats: weak tiles
+   ========================================================================== */
+.weak-card .chart-box svg {
+  max-width: 260px;
+  margin: 0 auto;
+  display: block;
+}
+.heat-none {
+  fill: transparent;
+  stroke: var(--hairline-strong);
+  stroke-width: 1;
+}
+.tile-rate {
+  font-size: calc(12px * var(--fs));
+  font-weight: 650;
+  fill: var(--text-2);
+  pointer-events: none;
+}
+.tile-rate.strong {
+  fill: var(--on-accent);
+}
+.weak-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 12px 0 10px;
+}
+.weak-card > .btn {
+  width: 100%;
 }

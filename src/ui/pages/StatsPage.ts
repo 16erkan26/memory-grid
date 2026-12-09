@@ -2,7 +2,7 @@ import type { SaveManager } from '../../storage/SaveManager';
 import { calendarWeeks, lastDays, modeRows, periodSummary } from '../../progress/Analytics';
 import { h, icon, onPress } from '../dom';
 import { formatDuration, formatMs, formatNumber, formatPercent, getLang, t, tf, type TKey } from '../i18n';
-import { attachTooltip, columnChart, dataTable, heatmap, hbars, lineChart, ringGauge } from '../charts';
+import { attachTooltip, columnChart, dataTable, heatmap, hbars, lineChart, ringGauge, tileGrid } from '../charts';
 import { modeName, weekdayShort } from '../parts';
 
 type Period = 'all' | '30' | '7';
@@ -18,8 +18,13 @@ export class StatsPage {
   private period: Period = 'all';
   private readonly seg: HTMLElement;
   private readonly body: HTMLElement;
+  /** Board size shown in the weak-tiles card. */
+  private tileSize = 0;
 
-  constructor(private readonly save: SaveManager) {
+  constructor(
+    private readonly save: SaveManager,
+    private readonly onPracticeWeak: (size: number) => void = () => undefined,
+  ) {
     this.seg = h('div', { class: 'segmented', role: 'radiogroup' });
     for (const [p, key] of [
       ['all', 'overview'],
@@ -63,6 +68,42 @@ export class StatsPage {
 
   private empty(): HTMLElement {
     return h('div', { class: 'card empty-card' }, h('span', { class: 'empty-icon' }, icon('stats', 26)), h('strong', {}, t('noData')), h('p', {}, t('noDataHint')));
+  }
+
+  /** Miss rate of every tile on a board the player has played; null when there is no data. */
+  private weakTilesCard(): HTMLElement | null {
+    const sizes = this.save.tileSizes;
+    if (sizes.length === 0) return null;
+    if (!sizes.includes(this.tileSize)) this.tileSize = sizes.includes(4) ? 4 : sizes[0];
+    const n = this.tileSize;
+    const st = this.save.tileStats(n)!;
+    const seg = h('div', { class: 'segmented small', role: 'radiogroup' });
+    for (const k of sizes) {
+      const b = h('button', { class: `seg${k === n ? ' on' : ''}`, type: 'button', role: 'radio', 'aria-checked': String(k === n) }, `${k}×${k}`);
+      onPress(b, () => {
+        this.tileSize = k;
+        this.render();
+      });
+      seg.append(b);
+    }
+    const cells = st.shown.map((shown, i) => {
+      const missed = st.missed[i];
+      const rate = shown > 0 ? Math.min(1, missed / shown) : null;
+      const pos = tf('tileLabel', { r: Math.floor(i / n) + 1, c: (i % n) + 1 });
+      return { rate, label: rate === null ? '' : formatPercent(rate), tip: `${pos} · ${tf('shownTimes', { n: shown, m: missed })}` };
+    });
+    const chart = tileGrid(n, cells, t('weakTiles'));
+    const table = dataTable(
+      [t('board'), t('missRate'), ''],
+      cells.map((c, i) => [tf('tileLabel', { r: Math.floor(i / n) + 1, c: (i % n) + 1 }), c.rate === null ? '—' : formatPercent(c.rate), tf('shownTimes', { n: st.shown[i], m: st.missed[i] })]),
+    );
+    const card = this.chartCard('weakTiles', 'weakTilesSub', chart, table);
+    card.classList.add('weak-card');
+    const legend = h('div', { class: 'heat-legend' }, h('span', {}, '0%'), ...[0, 1, 2, 3, 4].map((i) => h('i', { class: `heat-${i}` })), h('span', {}, '35%+'));
+    const go = h('button', { class: 'btn btn-secondary btn-small', type: 'button' }, icon('practice', 16), h('span', {}, t('practiceWeak')));
+    onPress(go, () => this.onPracticeWeak(n));
+    card.append(h('div', { class: 'weak-foot' }, seg, legend), go);
+    return card;
   }
 
   render(): void {
@@ -170,6 +211,10 @@ export class StatsPage {
           ),
         );
       }
+
+      // --- Weak tiles (per board size) ------------------------------------------------
+      const weak = this.weakTilesCard();
+      if (weak) parts.push(weak);
 
       // --- Mode comparison -----------------------------------------------------------
       const rows = modeRows(save);

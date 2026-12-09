@@ -181,6 +181,33 @@ export function heatmap(weeks: HeatCell[][], label: string, rowLabels: string[])
   return root;
 }
 
+/**
+ * Board heat map: one square per tile of an n×n board, shaded by miss rate on the same
+ * sequential ramp as the activity calendar. Tiles never shown stay empty (outline only);
+ * the rate is printed in each square, so the colour is never the only cue.
+ */
+export function tileGrid(n: number, cells: Array<{ rate: number | null; tip: string; label: string }>, label: string): SVGSVGElement {
+  const size = 240;
+  const gap = 6;
+  const cell = (size - gap * (n - 1)) / n;
+  const root = svgRoot(size, size, label);
+  cells.forEach((c, i) => {
+    const x = (i % n) * (cell + gap);
+    const y = Math.floor(i / n) * (cell + gap);
+    const step = c.rate === null ? -1 : c.rate <= 0 ? 0 : c.rate < 0.1 ? 1 : c.rate < 0.2 ? 2 : c.rate < 0.35 ? 3 : 4;
+    const rect = s('rect', { x, y, width: cell, height: cell, rx: Math.min(8, cell * 0.18), class: step < 0 ? 'heat heat-none' : `heat heat-${step}` });
+    rect.dataset.tip = c.tip;
+    root.append(rect);
+    if (c.rate !== null && n <= 5) {
+      const txt = s('text', { x: x + cell / 2, y: y + cell / 2 + 4, class: `tile-rate${step >= 3 ? ' strong' : ''}`, 'text-anchor': 'middle' });
+      txt.textContent = c.label;
+      txt.dataset.tip = c.tip;
+      root.append(txt);
+    }
+  });
+  return root;
+}
+
 /** Accuracy ring gauge with the value in the middle. */
 export function ringGauge(ratio: number | null, center: string, label: string): SVGSVGElement {
   const S = 120;

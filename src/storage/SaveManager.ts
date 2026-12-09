@@ -1,6 +1,6 @@
 import { MAX_LIVES, type RunSummary, type SavedRun } from '../game/GameState';
 import type { Quality } from '../core/Renderer';
-import { dayKey, isModeId, MODE_ORDER, MODES, type ModeId } from '../config/modes';
+import { dayKey, defaultPractice, GRID_SIZES, isModeId, MODE_ORDER, MODES, practiceMaxLength, type GridSize, type ModeId, type PracticeConfig } from '../config/modes';
 import { isThemeId, type ThemeId } from '../config/themes';
 import type { SoundPack } from '../audio/AudioManager';
 
@@ -8,6 +8,13 @@ export type Lang = 'tr' | 'en';
 export type Finish = 'glass' | 'solid';
 export type Effect = 'glow' | 'pulse' | 'minimal';
 export type Intensity = 'high' | 'normal' | 'low';
+export type TextSize = 'normal' | 'large';
+
+/** Per-board tile statistics: how often each tile was shown and how often it was missed. */
+export interface TileStats {
+  shown: number[];
+  missed: number[];
+}
 
 /** All-time totals across every mode (the v1 fields keep their meaning). */
 export interface Stats {
@@ -39,6 +46,8 @@ export interface ModeStats {
   reactionSumMs: number;
   reactionCount: number;
   lastPlayed: number;
+  /** Levels cleared in this mode, all games together. */
+  levels: number;
 }
 
 export interface Settings {
@@ -55,6 +64,12 @@ export interface Settings {
   soundPack: SoundPack;
   /** Mode selected on the home screen. */
   mode: ModeId;
+  /** After a mistake, the sequence is shown again more slowly. */
+  slowReplay: boolean;
+  textSize: TextSize;
+  practice: PracticeConfig;
+  /** The "install the app" card on the home screen was dismissed. */
+  installHidden: boolean;
 }
 
 /** One finished game (compact keys keep the history small in localStorage). */
@@ -140,6 +155,8 @@ interface SaveData {
   badges: Record<string, number>;
   quests: Quests;
   inbox: InboxItem[];
+  /** Tile statistics per board size ("2" … "6"). */
+  tiles: Record<string, TileStats>;
 }
 
 export interface RecordResult {
@@ -184,6 +201,7 @@ export const defaultModeStats = (): ModeStats => ({
   reactionSumMs: 0,
   reactionCount: 0,
   lastPlayed: 0,
+  levels: 0,
 });
 
 const prefersReducedMotion = (): boolean => {
@@ -207,7 +225,36 @@ const defaultSettings = (): Settings => ({
   reduceMotion: prefersReducedMotion(),
   soundPack: 'soft',
   mode: 'classic',
+  slowReplay: true,
+  textSize: 'normal',
+  practice: defaultPractice(),
+  installHidden: false,
 });
+
+function parsePractice(v: unknown): PracticeConfig {
+  const p = obj(v);
+  const d = defaultPractice();
+  const size = (GRID_SIZES as readonly number[]).includes(p.size as number) ? (p.size as GridSize) : d.size;
+  return {
+    size,
+    length: Math.max(2, Math.min(practiceMaxLength(size), Math.floor(num(p.length, d.length)) || d.length)),
+    speed: oneOf(p.speed, ['slow', 'normal', 'fast'] as const, d.speed),
+    order: oneOf(p.order, ['forward', 'reverse', 'mirror'] as const, d.order),
+    grow: bool(p.grow, d.grow),
+    focus: bool(p.focus, d.focus),
+  };
+}
+
+function parseTiles(v: unknown): Record<string, TileStats> {
+  const out: Record<string, TileStats> = {};
+  for (const size of GRID_SIZES) {
+    const t = obj(obj(v)[String(size)]);
+    const n = size * size;
+    const arr = (a: unknown): number[] => Array.from({ length: n }, (_, i) => (Array.isArray(a) ? num(a[i]) : 0));
+    if (Array.isArray(t.shown)) out[String(size)] = { shown: arr(t.shown), missed: arr(t.missed) };
+  }
+  return out;
+}
 
 // ---- validation helpers: every value read from storage is checked -------------------
 const num = (v: unknown, d = 0): number => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : d);
@@ -353,6 +400,23 @@ export class SaveManager {
   }
   get inbox(): readonly InboxItem[] {
     return this.data.inbox;
+  }
+  tileStats(size: number): Readonly<TileStats> | null {
+    return this.data.tiles[String(size)] ?? null;
+  }
+  /** Sizes with tile statistics, smallest first. */
+  get tileSizes(): number[] {
+    return Object.keys(this.data.tiles)
+      .map(Number)
+      .filter((n) => (this.data.tiles[String(n)]?.shown.some((v) => v > 0) ?? false))
+      .sort((a, b) => a - b);
+  }
+  /** Count shown tiles / a missed tile. Kept in memory; saved with the next write. */
+  noteTiles(size: number, shown: readonly number[], missed = -1): void {
+    const n = size * size;
+    const t = (this.data.tiles[String(size)] ??= { shown: new Array(n).fill(0), missed: new Array(n).fill(0) });
+    for (const k of shown) if (k >= 0 && k < n) t.shown[k] += 1;
+    if (missed >= 0 && missed < n) t.missed[missed] += 1;
   }
   get createdAt(): number {
     return this.data.createdAt;
@@ -535,8 +599,12 @@ export class SaveManager {
         effect: oneOf(st.effect, ['glow', 'pulse', 'minimal'] as const, ds.effect),
         intensity: oneOf(st.intensity, ['high', 'normal', 'low'] as const, ds.intensity),
         reduceMotion: bool(st.reduceMotion, ds.reduceMotion),
-        soundPack: oneOf(st.soundPack, ['soft', 'glass', 'wood'] as const, ds.soundPack),
+        soundPack: oneOf(st.soundPack, ['soft', 'glass', 'wood', 'piano', 'crystal'] as const, ds.soundPack),
         mode: isModeId(st.mode) ? st.mode : ds.mode,
+        slowReplay: bool(st.slowReplay, ds.slowReplay),
+        textSize: oneOf(st.textSize, ['normal', 'large'] as const, ds.textSize),
+        practice: parsePractice(st.practice),
+        installHidden: bool(st.installHidden, ds.installHidden),
       },
       runs,
       history,
@@ -552,6 +620,7 @@ export class SaveManager {
         completed: num(q.completed),
       },
       inbox,
+      tiles: parseTiles(r.tiles),
     };
   }
 
@@ -593,10 +662,14 @@ export class SaveManager {
     };
     const dur = Math.max(0, Math.round(run.durationSec));
 
-    // Global totals.
-    s.bestScore = Math.max(s.bestScore, run.score);
-    s.highestLevel = Math.max(s.highestLevel, run.level);
-    s.lastLevel = run.level;
+    // Global totals. Casual modes (Relax, Practice: unlimited lives, chosen difficulty)
+    // add to the totals but never to the global best score / highest level.
+    const casual = MODES[run.mode].casual === true;
+    if (!casual) {
+      s.bestScore = Math.max(s.bestScore, run.score);
+      s.highestLevel = Math.max(s.highestLevel, run.level);
+      s.lastLevel = run.level;
+    }
     s.totalScore += run.score;
     s.gamesPlayed += 1;
     s.correctTotal += run.correct;
@@ -619,6 +692,7 @@ export class SaveManager {
     m.reactionSumMs += run.reactionSumMs;
     m.reactionCount += run.reactionCount;
     m.lastPlayed = Date.now();
+    m.levels += run.levelsCleared;
 
     // History.
     this.data.history.push({
@@ -645,7 +719,7 @@ export class SaveManager {
     a.w += run.wrong;
     a.s += run.score;
     a.t += dur;
-    a.l = Math.max(a.l, run.level);
+    if (!casual) a.l = Math.max(a.l, run.level);
     a.lc += run.levelsCleared;
     this.data.activity = trimDays(this.data.activity, DAYS_MAX);
 
@@ -681,6 +755,7 @@ export class SaveManager {
     this.data.profile.xp = 0;
     this.data.quests = { day: '', daily: [], week: '', weekly: [], completed: 0 };
     this.data.inbox = [];
+    this.data.tiles = {};
     this.persist();
     this.emit();
   }

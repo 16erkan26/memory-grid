@@ -1,4 +1,4 @@
-import { addDays, dayKey, hashString, mulberry32, weekKey, type ModeId } from '../config/modes';
+import { addDays, dayKey, growLevelForSize, hashString, MODES, mulberry32, weekKey, type ModeId } from '../config/modes';
 import { THEMES, type ThemeId } from '../config/themes';
 import type { RunSummary } from '../game/GameState';
 import type { Effect, Finish, QuestState, SaveManager } from '../storage/SaveManager';
@@ -33,14 +33,16 @@ export function levelFromXp(xp: number): LevelInfo {
 export function runXp(run: RunSummary): number {
   const picks = run.correct + run.wrong;
   const accurate = picks >= 10 && run.correct / picks >= 0.9;
-  return 10 + run.levelsCleared * 5 + run.correct + (accurate ? 10 : 0) + (run.win ? 25 : 0);
+  const xp = 10 + run.levelsCleared * 5 + run.correct + (accurate ? 10 : 0) + (run.win ? 25 : 0);
+  // Casual modes (unlimited lives) earn half: practice still pays, records stay meaningful.
+  return MODES[run.mode].casual ? Math.round(xp / 2) : xp;
 }
 
 // =====================================================================================
 // Unlockable rewards (themes, tile finish, effects, sound packs)
 // =====================================================================================
 
-export type RewardKind = 'theme' | 'finish' | 'effect' | 'sound';
+export type RewardKind = 'theme' | 'finish' | 'effect' | 'sound' | 'grid';
 export interface Reward {
   kind: RewardKind;
   id: string;
@@ -57,6 +59,14 @@ export const REWARDS: Reward[] = [
   { kind: 'sound', id: 'soft', level: 1 },
   { kind: 'sound', id: 'glass', level: 4 },
   { kind: 'sound', id: 'wood', level: 6 },
+  { kind: 'sound', id: 'piano', level: 7 },
+  { kind: 'sound', id: 'crystal', level: 9 },
+  // Practice boards: 2×2 – 4×4 are open from the start.
+  { kind: 'grid', id: '2', level: 1 },
+  { kind: 'grid', id: '3', level: 1 },
+  { kind: 'grid', id: '4', level: 1 },
+  { kind: 'grid', id: '5', level: 3 },
+  { kind: 'grid', id: '6', level: 5 },
 ];
 
 export function rewardLevel(kind: RewardKind, id: ThemeId | Finish | Effect | SoundPack | string): number {
@@ -116,6 +126,10 @@ export const BADGES: BadgeDef[] = [
   },
   // Set directly when a run beats an existing personal best (see afterRun).
   { id: 'record_breaker', xp: 75, progress: (s) => [s.badges.record_breaker ? 1 : 0, 1] },
+  // Grid Journey: reach the 6×6 board.
+  { id: 'grid_master', xp: 150, progress: (s) => [Math.min(growLevelForSize(6), s.modeStats('grow').highestLevel), growLevelForSize(6)] },
+  // Practice area: 50 rounds cleared.
+  { id: 'practice_50', xp: 100, progress: (s) => [s.modeStats('practice').levels, 50] },
 ];
 
 // =====================================================================================
@@ -144,7 +158,8 @@ const add = (n: (f: RunFacts) => number) => (q: QuestState, f: RunFacts) => {
 };
 const distinct = (v: (f: RunFacts) => string) => (q: QuestState, f: RunFacts) => {
   const x = new Set(q.x ?? []);
-  x.add(v(f));
+  const val = v(f);
+  if (val) x.add(val);
   q.x = [...x];
   q.p = x.size;
 };
@@ -157,12 +172,13 @@ export const DAILY_QUESTS: QuestDef[] = [
   { id: 'd_daily', target: 1, xp: 60, apply: add((f) => (f.dailyDone ? 1 : 0)) },
   { id: 'd_modes2', target: 2, xp: 40, apply: distinct((f) => f.run.mode) },
   { id: 'd_record', target: 1, xp: 60, apply: add((f) => (f.newRecord ? 1 : 0)) },
+  { id: 'd_practice5', target: 5, xp: 40, apply: add((f) => (f.run.mode === 'practice' ? f.run.levelsCleared : 0)) },
   {
     id: 'd_reach6',
     target: 6,
     xp: 50,
     apply: (q, f) => {
-      q.p = Math.max(q.p, f.run.level);
+      if (!MODES[f.run.mode].casual) q.p = Math.max(q.p, f.run.level);
     },
   },
 ];
@@ -173,6 +189,15 @@ export const WEEKLY_QUESTS: QuestDef[] = [
   { id: 'w_correct200', target: 200, xp: 150, apply: add((f) => f.run.correct) },
   { id: 'w_days5', target: 5, xp: 200, apply: distinct((f) => f.day) },
   { id: 'w_daily3', target: 3, xp: 200, apply: add((f) => (f.dailyDone ? 1 : 0)) },
+  {
+    id: 'w_grow5',
+    target: 1,
+    xp: 150,
+    apply: (q, f) => {
+      if (f.run.mode === 'grow' && f.run.level >= growLevelForSize(5)) q.p = 1;
+    },
+  },
+  { id: 'w_newmodes3', target: 3, xp: 150, apply: distinct((f) => (['mirror', 'color', 'grow'].includes(f.run.mode) ? f.run.mode : '')) },
 ];
 
 export const questDef = (id: string): QuestDef | undefined => [...DAILY_QUESTS, ...WEEKLY_QUESTS].find((q) => q.id === id);

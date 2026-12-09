@@ -30,8 +30,9 @@ export class ModeSheet {
     const facts = h(
       'ul',
       { class: 'mode-facts' },
-      fact('flame', def.lives === 1 ? t('oneLife') : tf('livesN', { n: def.lives })),
+      fact('flame', def.lives === 0 ? t('unlimitedLives') : def.lives === 1 ? t('oneLife') : tf('livesN', { n: def.lives })),
       fact('star', def.finalLevel ? tf('levelsN', { n: def.finalLevel }) : t('unlimited')),
+      fact('grid', m === 'grow' ? t('boardGrows') : '4×4'),
     );
     const cell = (label: string, value: string): HTMLElement => h('div', { class: 'result-cell' }, h('dt', {}, label), h('dd', {}, value));
     const grid = h(
