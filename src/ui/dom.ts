@@ -23,7 +23,7 @@ export function h<K extends keyof HTMLElementTagNameMap>(
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
-/** Minimal line icons (24×24, stroke-based). */
+/** Minimal line icons (24×24, stroke-based, one consistent 1.7 px weight). */
 const ICONS: Record<string, string> = {
   stats: 'M5 20V11M12 20V5M19 20v-6',
   settings:
@@ -33,6 +33,26 @@ const ICONS: Record<string, string> = {
   play: 'M8 5.5v13l10.5-6.5L8 5.5Z',
   home: 'M4 11.5 12 5l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5h-5v5H5a1 1 0 0 1-1-1v-7.5Z',
   replay: 'M4.5 12a7.5 7.5 0 1 0 2.2-5.3M4.5 4.5v3.7h3.7',
+  flame: 'M12 21c3.6 0 6-2.4 6-5.7 0-3.6-2.6-5.5-3.6-8.8-.3-.9-1.4-1.1-1.9-.3-.8 1.3-1 2.8-2.5 3.8C8.4 8.9 9 7.5 8.6 6.6 6.9 8.3 6 10.6 6 13.3 6 18.6 8.4 21 12 21Z',
+  bell: 'M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15L6 16.5ZM10 20.5a2.2 2.2 0 0 0 4 0',
+  user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM4.5 20.5c1-3.7 4-5.5 7.5-5.5s6.5 1.8 7.5 5.5',
+  target: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM12 16.5a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9ZM12 12.01V12',
+  trophy: 'M8 4h8v5a4 4 0 0 1-8 0V4ZM8 6H4.5c0 3 1.5 4.5 3.7 4.8M16 6h3.5c0 3-1.5 4.5-3.7 4.8M12 13v4M8.5 20h7M9.5 17h5',
+  check: 'M5 12.5l4.5 4.5L19 7.5',
+  lock: 'M7 11V8a5 5 0 0 1 10 0v3M6 11h12v9H6v-9Z',
+  chevron: 'M9.5 6l6 6-6 6',
+  back: 'M14.5 6l-6 6 6 6',
+  reverse: 'M7 7h11M7 7l3-3M7 7l3 3M17 17H6M17 17l-3-3M17 17l-3 3',
+  timer: 'M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16ZM12 9v4l2.5 2M9.5 2.5h5',
+  infinity: 'M12 12c-2-2.8-3.6-4-5.5-4a4 4 0 0 0 0 8c1.9 0 3.5-1.2 5.5-4Zm0 0c2 2.8 3.6 4 5.5 4a4 4 0 0 0 0-8c-1.9 0-3.5 1.2-5.5 4Z',
+  eye: 'M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12ZM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z',
+  calendar: 'M4.5 6.5h15V20h-15V6.5ZM4.5 10.5h15M8.5 4v4M15.5 4v4',
+  grid: 'M4.5 4.5h6v6h-6v-6ZM13.5 4.5h6v6h-6v-6ZM4.5 13.5h6v6h-6v-6ZM13.5 13.5h6v6h-6v-6Z',
+  star: 'M12 4l2.4 5 5.4.6-4 3.7 1.1 5.4L12 16l-4.9 2.7 1.1-5.4-4-3.7 5.4-.6L12 4Z',
+  bolt: 'M13 3 5.5 13.5H12L11 21l7.5-10.5H12L13 3Z',
+  edit: 'M4.5 19.5h4l10-10-4-4-10 10v4ZM13 7l4 4',
+  palette: 'M12 20.5a8.5 8.5 0 1 1 8.5-8.5c0 2.4-1.9 3.5-3.8 3.5H15a1.8 1.8 0 0 0-1.3 3c.6.8 0 2-1.7 2ZM7.5 11.5h.01M10 7.5h.01M14.5 7.5h.01',
+  gift: 'M4.5 10h15v10h-15V10ZM3.5 7h17v3h-17V7ZM12 7v13M12 7c-1.5-3.5-5.5-3.5-5 0M12 7c1.5-3.5 5.5-3.5 5 0',
 };
 
 export function icon(name: keyof typeof ICONS | string, size = 22): SVGSVGElement {

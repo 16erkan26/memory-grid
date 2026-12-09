@@ -28,7 +28,7 @@ export class Renderer {
       powerPreference: 'high-performance',
       antialias: true,
       backgroundAlpha: 1,
-      background: 0x101114,
+      background: 0x080b10,
       resolution: this.targetResolution(),
       autoDensity: true,
       autoStart: false,
@@ -75,6 +75,15 @@ export class Renderer {
     this.quality = q;
     this.adaptiveScale = 1;
     this.applyResolution();
+  }
+
+  /** True once auto quality had to lower the resolution on this device. */
+  get isDegraded(): boolean {
+    return this.adaptiveScale < 1;
+  }
+
+  setBackground(color: number): void {
+    this.app.renderer.background.color = color;
   }
 
   getQuality(): Quality {

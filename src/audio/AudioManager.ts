@@ -15,6 +15,18 @@ const mtof = (m: number): number => 440 * Math.pow(2, (m - 69) / 12);
 
 type Ctx = AudioContext;
 
+export type SoundPack = 'soft' | 'glass' | 'wood';
+
+/** Voice of each sound pack: all short and soft, none of them shrill. */
+const PACKS: Record<SoundPack, { wave: OscillatorType; partial: number; partialAmp: number; decay: number; cutoff: number; octave: number }> = {
+  // Felt mallet on a wooden key (the original voice).
+  soft: { wave: 'sine', partial: 2, partialAmp: 0.3, decay: 1, cutoff: 1700, octave: 1 },
+  // Small glass bell: inharmonic partial, a little longer ring, still filtered.
+  glass: { wave: 'sine', partial: 2.76, partialAmp: 0.14, decay: 1.6, cutoff: 2300, octave: 1 },
+  // Hollow wood block: an octave lower, very short and dry.
+  wood: { wave: 'triangle', partial: 3, partialAmp: 0.12, decay: 0.7, cutoff: 1200, octave: 0.5 },
+};
+
 export class AudioManager {
   private ctx: Ctx | null = null;
   private master: GainNode | null = null;
@@ -22,6 +34,11 @@ export class AudioManager {
   private reverbSend: GainNode | null = null;
   private enabled = true;
   private unlocked = false;
+  private pack = PACKS.soft;
+
+  setPack(p: SoundPack): void {
+    this.pack = PACKS[p] ?? PACKS.soft;
+  }
 
   /**
    * Silent looping <audio> element. On iOS, playing real media switches the audio session
@@ -192,13 +209,16 @@ export class AudioManager {
    */
   private tick(freq: number, when: number, gain: number, decay: number, send = 0.6): void {
     const ctx = this.ctx!;
+    const pk = this.pack;
+    freq *= pk.octave;
+    decay *= pk.decay;
     const out = ctx.createGain();
     out.gain.setValueAtTime(0.0001, when);
     out.gain.exponentialRampToValueAtTime(gain, when + 0.003);
     out.gain.exponentialRampToValueAtTime(0.0001, when + decay);
     const lp = ctx.createBiquadFilter();
     lp.type = 'lowpass';
-    lp.frequency.value = 1700;
+    lp.frequency.value = pk.cutoff;
     lp.Q.value = 0.5;
     out.connect(lp);
     lp.connect(this.bus!);
@@ -210,11 +230,11 @@ export class AudioManager {
     }
     const voices: Array<[number, number, number]> = [
       [1, 1, decay],
-      [2, 0.3, decay * 0.45], // wooden "knock" that dies away first
+      [pk.partial, pk.partialAmp, decay * 0.45], // overtone that dies away first
     ];
     for (const [ratio, amp, d] of voices) {
       const o = ctx.createOscillator();
-      o.type = 'sine';
+      o.type = ratio === 1 ? pk.wave : 'sine';
       o.frequency.value = freq * ratio;
       const g = ctx.createGain();
       g.gain.setValueAtTime(amp, when);
@@ -303,6 +323,20 @@ export class AudioManager {
     if (t === null) return;
     this.tick(mtof(55), t, 0.2, 0.14);
     this.tick(mtof(60), t + 0.11, 0.24, 0.18);
+  }
+
+  /** Badge, quest or player level: a soft rising arpeggio. */
+  reward(): void {
+    const t = this.now();
+    if (t === null) return;
+    [64, 67, 71, 76].forEach((m, i) => this.tick(mtof(m), t + i * 0.085, 0.22, 0.22));
+  }
+
+  /** Timed mode: a very quiet low tick for each of the last seconds. */
+  clockTick(): void {
+    const t = this.now();
+    if (t === null) return;
+    this.tick(mtof(52), t, 0.12, 0.05, 0);
   }
 
   /** Short, quiet UI tick. */

@@ -34,16 +34,46 @@ npm run preview    # üretim derlemesini yerelde sun
 - Son kabul edilen kareye 300 ms içinde tekrar dokunmak (kazara çift dokunma) yok sayılır.
 - Puan: doğru seçim `10 + 2×(seviye−1)`, seviye bonusu `25×seviye`, her 10'luk seride +5.
 
+## Modlar
+
+| Mod | Kural | Hak |
+|---|---|---|
+| Klasik | Her seviyede yeni sıra, sırayla tekrarla (3 kare + seviye başına 1) | 3 |
+| Ters | Aynı sıra, sondan başa girilir; ×1,25 puan | 3 |
+| Süreli | Her seviyede süre sınırı; kalan her saniye +10 puan; süre biterse hak gider | 3 |
+| Sonsuz | Kümülatif sıra (her seviyede sona 1 kare eklenir) — ilk hatada biter | 1 |
+| Görsel Hafıza | Kareler aynı anda yanar, sıra fark etmez | 3 |
+| Günlük | Tarihe göre herkes için aynı 6 seviye; günlük skor, seri, takvim | 3 |
+
+Her modun skoru, rekoru ve devam eden oyunu ayrı tutulur.
+
+## Ekranlar
+
+Ana sayfa (günlük hedef, mod kartları, görevler, rozetler, haftalık performans), İstatistik (genel /
+30 gün / 7 gün, haftalık ve aylık grafik, aktivite takvimi, doğruluk göstergesi, mod karşılaştırma,
+tablo görünümü), Görevler (günlük, haftalık, uzun vadeli, ödül yolu), Profil (seviye, XP, 12 rozet,
+modlara göre en iyiler, geçmiş), Ayarlar (6 tema, kare görünümü, efekt, animasyon yoğunluğu, azaltılmış
+hareket, ses paketi, titreşim, dil, kalite).
+
+## Kayıt (LocalStorage)
+
+`memory-grid:save:v2` — sürümlü şema, her alan doğrulanır. İlk açılışta eski `memory-grid:save:v1`
+kaydı taşınır (istatistikler + yarım kalan oyun Klasik moda) ve **v1 kaydı silinmez**.
+Bulut senkronizasyonu, liderlik tablosu ve hesap sistemi sunucu gerektirir; uygulamada yoktur.
+
 ## Mimari
 
 ```
 src/
   core/      Game (orkestratör, ekran akışı, yaşam döngüsü), Renderer (Pixi Application, çözünürlük),
              GameLoop (tek rAF döngüsü, oyun saati, PerfMonitor), AssetManager (prosedürel dokular)
-  game/      GameState, GameController (kurallar/fazlar), SequenceEngine, LevelManager, ScoreManager
+  config/    themes (tema token'ları), modes (mod kuralları, seviye eğrileri, tarih/seed yardımcıları)
+  progress/  Progression (XP, seviye, rozet, görev, ödüller), Analytics (dönem özetleri, takvim)
+  game/      GameState, GameController (kurallar/fazlar), SequenceEngine, ScoreManager
   grid/      GridManager (yerleşim, 2.5D kamera, katmanlar), Tile (2.5D kare), TileAnimations (GSAP)
   effects/   ShaderManager (GLSL), Lighting (dinamik ortam ışığı), Particles (havuzlu parçacıklar)
-  ui/        MainMenu, GameHUD, ResultScreen, Settings, StatsPanel, DevOverlay, Sheet, i18n, dom
+  ui/        AppShell, pages/ (Home, Stats, Quests, Profile), charts (SVG), GameHUD, ResultScreen,
+             Settings, ModeSheet, InboxSheet, Toasts, DevOverlay, Sheet, i18n, dom
   audio/     AudioManager (Web Audio, tamamen prosedürel), Haptics (navigator.vibrate)
   storage/   SaveManager (doğrulanmış LocalStorage kaydı)
   styles/    main.css

@@ -4,34 +4,45 @@ import { AssetManager } from './AssetManager';
 import { GameLoop } from './GameLoop';
 import { Renderer } from './Renderer';
 import { GridManager, type Rect } from '../grid/GridManager';
-import { COLOR_ERROR, COLOR_SUCCESS, TileAnimations } from '../grid/TileAnimations';
+import { FX_COLORS, MOTION } from '../grid/TileAnimations';
+import { TILE_LOOK } from '../grid/Tile';
 import { Lighting } from '../effects/Lighting';
 import { Particles } from '../effects/Particles';
 import { GameController } from '../game/GameController';
-import { Phase, type RunSummary, type SavedRun } from '../game/GameState';
+import { Phase, type RunSummary, type SavedRun, type Session } from '../game/GameState';
 import { AudioManager } from '../audio/AudioManager';
 import { Haptics } from '../audio/Haptics';
 import { SaveManager, type Settings } from '../storage/SaveManager';
-import { MainMenu } from '../ui/MainMenu';
+import { applyThemeCss, THEMES } from '../config/themes';
+import { MODES, type LevelConfig, type ModeId } from '../config/modes';
+import { afterRun, isUnlocked, levelFromXp, startup, type ProgressEvent } from '../progress/Progression';
+import { AppShell, type TabId } from '../ui/AppShell';
+import { HomePage } from '../ui/pages/HomePage';
+import { StatsPage } from '../ui/pages/StatsPage';
+import { QuestsPage } from '../ui/pages/QuestsPage';
+import { ProfilePage } from '../ui/pages/ProfilePage';
 import { GameHUD } from '../ui/GameHUD';
 import { ResultScreen } from '../ui/ResultScreen';
 import { SettingsPanel, type DevInfo } from '../ui/Settings';
-import { StatsPanel } from '../ui/StatsPanel';
+import { ModeSheet } from '../ui/ModeSheet';
+import { InboxSheet } from '../ui/InboxSheet';
+import { Toasts } from '../ui/Toasts';
 import { DevOverlay } from '../ui/DevOverlay';
 import { Sheet } from '../ui/Sheet';
 import { h, icon, onPress } from '../ui/dom';
-import { applyI18n, setLang } from '../ui/i18n';
+import { applyI18n, setLang, t, tf, tk } from '../ui/i18n';
 
 type ScreenId = 'menu' | 'game' | 'result';
 
-/** Duration of the board's glide between the menu and the game layout. */
-const TRANSITION = 0.75;
 /** Redraw interval while the scene is static (≈30 Hz). */
 const IDLE_RENDER_MS = 33;
 
+const INTENSITY_SCALE = { high: 1.35, normal: 1, low: 0.45 } as const;
+
 /**
  * Root object. Owns every subsystem and the screen flow:
- * menu ⇄ game → result → (game | menu), plus pause, tab visibility and auto quality.
+ * dashboard (4 tabs) ⇄ game → result → (game | dashboard), plus pause, tab visibility,
+ * theming, personalisation and auto quality.
  */
 export class Game {
   readonly renderer = new Renderer();
@@ -44,14 +55,21 @@ export class Game {
   lighting!: Lighting;
   particles!: Particles;
   controller!: GameController;
-  menu!: MainMenu;
+  shell!: AppShell;
+  home!: HomePage;
+  statsPage!: StatsPage;
+  questsPage!: QuestsPage;
+  profilePage!: ProfilePage;
   hud!: GameHUD;
   result!: ResultScreen;
   settings!: SettingsPanel;
-  stats!: StatsPanel;
+  modeSheet!: ModeSheet;
+  inbox!: InboxSheet;
+  toasts!: Toasts;
   pause!: Sheet;
   devOverlay!: DevOverlay;
   screen: ScreenId = 'menu';
+  mode: ModeId = 'classic';
 
   private host!: HTMLElement;
   private layoutQueued = false;
@@ -61,15 +79,25 @@ export class Game {
   private perfTimer = 0;
   private transitionUntil = 0;
   private lastRender = 0;
-  /** Frames that must render at full rate regardless of scene activity (after resize etc.). */
   private forceRenderFrames = 2;
+  private gridVisible = true;
+  /** Effect multiplier from animation intensity, reduced motion and device performance. */
+  private fx = 1;
+
+  private get transition(): number {
+    return this.save.settings.reduceMotion ? 0.35 : 0.75;
+  }
 
   async start(host: HTMLElement, ui: HTMLElement): Promise<void> {
     this.host = host;
-    setLang(this.save.settings.lang);
-    await this.renderer.init(host, this.save.settings.quality);
+    const st = this.save.settings;
+    setLang(st.lang);
+    applyThemeCss(THEMES[st.theme]);
+    startup(this.save);
+    this.mode = st.mode;
+    await this.renderer.init(host, st.quality);
 
-    // --- Scene ---------------------------------------------------------------
+    // --- Scene -------------------------------------------------------------------
     const world = new Container();
     this.renderer.app.stage.addChild(world);
     this.lighting = new Lighting(world);
@@ -77,26 +105,34 @@ export class Game {
     world.addChild(this.grid.root);
     this.particles = new Particles(this.assets.getParticleTexture());
     world.addChild(this.particles.root);
+    this.applyLook(false);
 
     // --- Rules -------------------------------------------------------------------
     this.controller = new GameController(this.grid, this.controllerHooks(), () => this.loop.time);
     this.grid.onTileTap = (i) => this.onTileTap(i);
 
-    // --- UI ------------------------------------------------------------------------
-    this.menu = new MainMenu(this.grid, {
-      play: () => this.play(),
-      continueRun: () => this.continueRun(),
-      openStats: () => {
+    // --- UI ----------------------------------------------------------------------
+    this.home = new HomePage(this.grid, this.save, {
+      play: (m) => this.play(m),
+      continueRun: (m) => this.continueRun(m),
+      selectMode: (m) => this.selectMode(m),
+      openModeInfo: (m) => {
         this.audio.uiTap();
-        this.stats.update(this.save.stats);
-        this.stats.sheet.show();
+        this.modeSheet.open(m);
       },
-      openSettings: () => {
+      openSettings: () => this.openSettings(),
+      openInbox: () => {
         this.audio.uiTap();
-        this.settings.sync(this.save.settings);
-        this.settings.open();
+        this.inbox.open();
       },
+      goTab: (tab) => this.shell.go(tab),
     });
+    this.home.setMode(this.mode);
+    this.statsPage = new StatsPage(this.save);
+    this.questsPage = new QuestsPage(this.save);
+    this.profilePage = new ProfilePage(this.save);
+    this.shell = new AppShell({ home: this.home, stats: this.statsPage, quests: this.questsPage, profile: this.profilePage });
+    this.shell.onChange = (tab, prev) => this.onTab(tab, prev);
     this.hud = new GameHUD(() => this.openPause());
     this.result = new ResultScreen(
       () => this.replay(),
@@ -106,13 +142,24 @@ export class Game {
       change: (patch) => this.applySettings(patch),
       resetStats: () => {
         this.save.resetStats();
-        this.menu.setStats(this.save.stats);
+        startup(this.save);
+        this.refreshPages();
+        this.settings.sync(this.save.settings);
       },
       devInfo: () => this.devInfo(),
+      playerLevel: () => levelFromXp(this.save.profile.xp).level,
+      autoReduced: () => this.autoReduced,
       hapticsSupported: this.haptics.isSupported,
       storageAvailable: this.save.storageAvailable,
     });
-    this.stats = new StatsPanel();
+    this.modeSheet = new ModeSheet(this.save, (m) => {
+      this.selectMode(m);
+      if (this.save.run(m)) this.continueRun(m);
+      else this.play(m);
+    });
+    this.inbox = new InboxSheet(this.save);
+    this.inbox.sheet.onClose = () => this.home.render();
+    this.toasts = new Toasts();
     this.pause = this.buildPauseSheet();
     this.devOverlay = new DevOverlay(this.loop.perf, () => {
       const r = this.renderer;
@@ -120,30 +167,34 @@ export class Game {
     });
 
     ui.append(
-      this.menu.el,
+      this.shell.el,
       this.hud.el,
       this.result.el,
-      this.stats.sheet.el,
+      this.modeSheet.sheet.el,
+      this.inbox.sheet.el,
       this.settings.sheet.el,
       this.pause.el,
+      this.toasts.el,
       this.devOverlay.el,
     );
     applyI18n(document);
-    this.menu.setStats(this.save.stats);
-    this.menu.setRun(this.save.run);
-    this.devOverlay.setVisible(this.save.settings.showFps);
+    this.devOverlay.setVisible(st.showFps);
+    this.applyMotion();
+    this.audio.setPack(st.soundPack);
 
-    // --- Layout & lifecycle -------------------------------------------------
+    // --- Layout & lifecycle --------------------------------------------------------
     this.installLifecycle();
+    this.home.scroller.addEventListener('scroll', () => this.placeHomeGrid(), { passive: true });
     this.layout();
 
     this.loop.add((dt, time) => this.frame(dt, time));
     this.loop.start();
 
-    // Enter the menu after the first layout so the grid starts in place.
-    this.menu.enter();
-    this.grid.setInput(true);
+    this.shell.show();
+    this.home.enter();
+    this.grid.setInput(false);
     this.lighting.setEnergy(1);
+    this.updateTabDots();
   }
 
   // ----------------------------------------------------------------------------------
@@ -151,16 +202,21 @@ export class Game {
   // ----------------------------------------------------------------------------------
 
   private frame(dt: number, time: number): void {
-    this.menu.update(dt);
+    this.home.update(dt);
     if (this.screen !== 'menu') this.grid.setCamera(this.camera.x, this.camera.y);
     this.lighting.update(time);
     const gridChanged = this.grid.update();
     const particles = this.particles.activeCount > 0;
     this.particles.update(dt);
 
-    // Render-on-demand: when nothing but the slow ambient drift changes (e.g. the player
-    // is thinking), redraw at ~30 Hz instead of the full refresh rate. Any tap, tween,
-    // particle or transition switches straight back to full-rate rendering.
+    // Timed mode countdown.
+    if (this.screen === 'game') {
+      const left = this.controller.timeLeft;
+      const limit = this.controller.levelCfg.timeLimit;
+      if (this.hud.setTimer(left, left === null || !limit ? 1 : left / limit)) this.audio.clockTick();
+    }
+
+    // Render-on-demand: when only the slow ambient drift changes, redraw at ~30 Hz.
     const now = performance.now();
     const active = gridChanged || particles || this.lighting.isAnimating || this.forceRenderFrames > 0;
     if (this.forceRenderFrames > 0) this.forceRenderFrames--;
@@ -174,7 +230,7 @@ export class Game {
 
   /**
    * Auto quality: if frames are consistently missed (well below the measured refresh rate
-   * for 3 s), lower the render resolution a step. Never during screen transitions.
+   * for 3 s), lower the render resolution a step and reduce effects. Never mid-transition.
    */
   private autoQuality(): void {
     const now = performance.now();
@@ -190,10 +246,62 @@ export class Game {
     if (this.lowFpsSeconds >= 3) {
       this.lowFpsSeconds = 0;
       if (this.renderer.degrade()) {
+        this.applyMotion();
         this.layout();
         p.reset();
       }
     }
+  }
+
+  get autoReduced(): boolean {
+    return this.renderer.isDegraded || this.renderer.getQuality() === 'low';
+  }
+
+  // ----------------------------------------------------------------------------------
+  // Look & motion
+  // ----------------------------------------------------------------------------------
+
+  /** Push theme + personalisation into the PixiJS scene (tiles, shader, particles). */
+  private applyLook(rebuild = true): void {
+    const st = this.save.settings;
+    const th = THEMES[st.theme];
+    TILE_LOOK.active = th.tile.active;
+    TILE_LOOK.number = th.tile.number;
+    TILE_LOOK.setSides(th.tile.sideDark, th.tile.sideLight);
+    const effect = st.effect;
+    TILE_LOOK.haloGain = effect === 'minimal' ? 0 : th.dark ? 1 : 0.6;
+    TILE_LOOK.coreGain = effect === 'minimal' ? 0.4 : 1;
+    TILE_LOOK.rimGain = effect === 'minimal' ? 0.7 : 1;
+    FX_COLORS.success = th.success;
+    FX_COLORS.error = th.error;
+    this.assets.setTileStyle({
+      key: `${th.id}/${st.finish}`,
+      face: th.tile.face,
+      border: th.tile.border,
+      shadow: th.tile.shadow,
+      sheen: th.tile.sheen,
+      frost: th.tile.frost,
+      finish: st.finish,
+    });
+    this.lighting.setScene(th.scene);
+    this.renderer.setBackground(parseInt(th.css.bg.slice(1), 16));
+    for (const tile of this.grid.tiles) tile.restyle();
+    if (rebuild) this.layout();
+  }
+
+  private applyMotion(): void {
+    const st = this.save.settings;
+    const reduced = st.reduceMotion;
+    this.fx = INTENSITY_SCALE[st.intensity] * (this.autoReduced ? 0.5 : 1) * (reduced ? 0.6 : 1);
+    MOTION.shake = reduced ? 0 : 1;
+    this.home.motionScale = reduced ? 0 : st.intensity === 'low' ? 0.5 : 1;
+    if (reduced) this.grid.setCamera(0, 0);
+    this.lighting.flashGain = reduced ? 0.5 : st.intensity === 'high' ? 1.15 : st.intensity === 'low' ? 0.6 : 1;
+    document.documentElement.classList.toggle('reduce-motion', reduced);
+  }
+
+  private particleCount(base: number): number {
+    return Math.round(base * this.fx);
   }
 
   // ----------------------------------------------------------------------------------
@@ -206,7 +314,7 @@ export class Game {
   }
 
   private activeSlot(): HTMLElement {
-    return this.screen === 'menu' ? this.menu.slot : this.hud.slot;
+    return this.screen === 'menu' ? this.home.slot : this.hud.slot;
   }
 
   private queueLayout = (): void => {
@@ -220,14 +328,14 @@ export class Game {
 
   layout(): void {
     const w = this.host.clientWidth;
-    const h = this.host.clientHeight;
-    this.renderer.resize(w, h);
-    this.lighting.resize(w, h);
-    // Tile textures are rasterised for the largest (in-game) board size, so the board is
-    // pixel-sharp during play and only ever downscaled (with mipmaps) on the menu.
+    const hgt = this.host.clientHeight;
+    this.renderer.resize(w, hgt);
+    this.lighting.resize(w, hgt);
+    // Tile textures are rasterised for the larger of the two boards, so the board is
+    // pixel-sharp in play and only ever downscaled (with mipmaps) on the dashboard.
     const game = this.slotRect(this.hud.slot);
-    const menu = this.slotRect(this.menu.slot);
-    const box = Math.max(Math.min(game.w, game.h), Math.min(menu.w, menu.h));
+    const menu = this.slotRect(this.home.slot);
+    const box = Math.max(Math.min(game.w, game.h), Math.min(menu.w, menu.h), 120);
     this.grid.build(GridManager.cellFor(box), this.renderer.resolution);
     const active = this.slotRect(this.activeSlot());
     this.grid.place(active);
@@ -235,46 +343,100 @@ export class Game {
     this.forceRenderFrames = 2;
   }
 
-  private focusLight(r: Rect): void {
-    this.lighting.setFocus(r.x + r.w / 2, r.y + r.h / 2, Math.min(r.w, r.h) * 0.85);
+  /** Keep the board glued to the hero card while the dashboard scrolls. */
+  private placeHomeGrid(): void {
+    if (this.screen !== 'menu' || this.grid.isMoving) return;
+    const r = this.slotRect(this.home.slot);
+    this.grid.place(r);
+    this.focusLight(r, true);
+    this.forceRenderFrames = 1;
+  }
+
+  private focusLight(r: Rect, instant = false): void {
+    this.lighting.setFocus(r.x + r.w / 2, r.y + r.h / 2, Math.min(r.w, r.h) * 0.85, instant);
   }
 
   private moveGridTo(slot: HTMLElement): void {
     const r = this.slotRect(slot);
-    this.grid.place(r, TRANSITION);
+    this.grid.place(r, this.transition);
     this.focusLight(r);
-    this.transitionUntil = performance.now() + TRANSITION * 1000 + 500;
+    this.transitionUntil = performance.now() + this.transition * 1000 + 500;
   }
 
   private easeCamera(x: number, y: number): void {
     this.cameraTween?.kill();
     this.camera.x = this.grid.camera.x;
     this.camera.y = this.grid.camera.y;
-    this.cameraTween = gsap.to(this.camera, { x, y, duration: TRANSITION, ease: 'power3.inOut' });
+    this.cameraTween = gsap.to(this.camera, { x, y, duration: this.transition, ease: 'power3.inOut' });
+  }
+
+  /** The board is only shown on the Home tab and in the game. */
+  private setGridVisible(on: boolean): void {
+    if (on === this.gridVisible) return;
+    this.gridVisible = on;
+    gsap.killTweensOf(this.grid.root, 'alpha');
+    if (on) this.grid.root.visible = true;
+    gsap.to(this.grid.root, {
+      alpha: on ? 1 : 0,
+      duration: 0.25,
+      ease: 'sine.out',
+      onUpdate: () => (this.forceRenderFrames = 1),
+      onComplete: () => {
+        if (!on) this.grid.root.visible = false;
+      },
+    });
+  }
+
+  private onTab(tab: TabId, prev: TabId): void {
+    this.audio.uiTap();
+    if (tab === 'home') {
+      this.home.enter();
+      this.setGridVisible(true);
+      requestAnimationFrame(() => this.placeHomeGrid());
+    } else {
+      if (prev === 'home') this.home.leave();
+      this.setGridVisible(false);
+    }
+    this.lighting.setEnergy(tab === 'home' ? 1 : 0.6);
   }
 
   // ----------------------------------------------------------------------------------
   // Flow
   // ----------------------------------------------------------------------------------
 
-  /** Continue the saved run from the level it reached, with its remaining lives. */
-  private continueRun(): void {
-    const run = this.save.run;
-    if (!run) return this.play();
-    this.play({ ...run });
-  }
-
-  private play(resume: SavedRun | null = null): void {
-    if (this.screen !== 'menu') return;
-    if (!resume) this.save.clearRun();
+  private selectMode(m: ModeId): void {
+    if (m === this.mode) return;
     this.audio.uiTap();
     this.haptics.tap();
-    this.stats.sheet.hide();
-    this.settings.sheet.hide();
-    this.menu.leave();
+    this.mode = m;
+    this.save.updateSettings({ mode: m });
+    this.home.setMode(m);
+  }
+
+  private continueRun(m: ModeId): void {
+    const run = this.save.run(m);
+    if (!run) return this.play(m);
+    this.play(m, { ...run });
+  }
+
+  private play(m: ModeId, resume: SavedRun | null = null): void {
+    if (this.screen !== 'menu') return;
+    if (this.mode !== m) {
+      this.mode = m;
+      this.save.updateSettings({ mode: m });
+      this.home.setMode(m);
+    }
+    if (!resume) this.save.clearRun(m);
+    this.audio.uiTap();
+    this.haptics.tap();
+    for (const s of [this.settings.sheet, this.modeSheet.sheet, this.inbox.sheet]) s.hide();
+    if (this.shell.current !== 'home') this.shell.go('home');
+    this.home.leave();
+    this.shell.hide();
+    this.setGridVisible(true);
     this.grid.resetAll();
     this.screen = 'game';
-    this.hud.reset();
+    this.hud.reset(m, MODES[m].lives, this.save.modeStats(m).best);
     if (resume) {
       this.hud.setLevel(resume.level);
       this.hud.setLives(resume.lives);
@@ -286,7 +448,7 @@ export class Game {
     this.moveGridTo(this.hud.slot);
     this.lighting.setEnergy(0.55);
     this.audio.gameStart();
-    this.controller.start(TRANSITION + 0.2, resume);
+    this.controller.start(m, this.transition + 0.2, resume);
   }
 
   private replay(): void {
@@ -294,10 +456,21 @@ export class Game {
     this.audio.uiTap();
     this.result.hide();
     this.screen = 'game';
-    this.hud.reset();
+    this.hud.reset(this.mode, MODES[this.mode].lives, this.save.modeStats(this.mode).best);
     this.particles.clear();
     this.audio.gameStart();
-    this.controller.start(0.6);
+    this.controller.start(this.mode, 0.6);
+  }
+
+  private restart(): void {
+    if (this.screen !== 'game') return;
+    this.loop.setClockPaused(false);
+    this.pause.hide();
+    this.save.clearRun(this.mode);
+    this.particles.clear();
+    this.hud.reset(this.mode, MODES[this.mode].lives, this.save.modeStats(this.mode).best);
+    this.audio.gameStart();
+    this.controller.start(this.mode, 0.5);
   }
 
   private toMenu(): void {
@@ -308,31 +481,28 @@ export class Game {
     this.controller.abort();
     this.particles.clear();
     this.hud.leave();
+    this.hud.setTimer(null, 1);
     this.screen = 'menu';
-    this.moveGridTo(this.menu.slot);
-    this.menu.setStats(this.save.stats);
-    this.menu.setRun(this.save.run);
-    this.menu.enter();
-    this.grid.setInput(true);
+    this.shell.show();
+    this.home.enter();
+    this.moveGridTo(this.home.slot);
+    this.grid.setInput(false);
     this.lighting.setEnergy(1);
+    this.updateTabDots();
   }
 
   private onTileTap(i: number): void {
-    if (this.screen === 'menu') {
-      TileAnimations.tap(this.grid.tiles[i]);
-      this.audio.tileOpen(i);
-      this.haptics.tap();
-      return;
-    }
     if (this.screen === 'game') this.controller.handleTap(i);
   }
 
   private buildPauseSheet(): Sheet {
     const sheet = new Sheet('paused');
     const resume = h('button', { class: 'btn btn-primary', type: 'button' }, icon('play', 20), h('span', { 'data-i18n': 'resume' }));
+    const restart = h('button', { class: 'btn btn-secondary', type: 'button' }, icon('replay', 20), h('span', { 'data-i18n': 'restart' }));
     const menu = h('button', { class: 'btn btn-secondary', type: 'button' }, icon('home', 20), h('span', { 'data-i18n': 'mainMenu' }));
-    sheet.body.append(h('div', { class: 'pause-actions' }, resume, menu));
+    sheet.body.append(h('div', { class: 'pause-actions' }, resume, restart, menu));
     onPress(resume, () => sheet.hide());
+    onPress(restart, () => this.restart());
     onPress(menu, () => this.toMenu());
     sheet.onClose = () => {
       this.loop.setClockPaused(false);
@@ -346,6 +516,24 @@ export class Game {
     this.audio.uiTap();
     this.loop.setClockPaused(true);
     this.pause.show();
+  }
+
+  private openSettings(): void {
+    this.audio.uiTap();
+    this.settings.sync(this.save.settings);
+    this.settings.open();
+  }
+
+  private refreshPages(): void {
+    this.home.render();
+    const page = this.shell.page(this.shell.current);
+    if (page !== this.home) page.render();
+    this.updateTabDots();
+  }
+
+  private updateTabDots(): void {
+    this.shell.setDot('quests', this.save.inbox.some((i) => !i.seen && i.k === 'quest'));
+    this.shell.setDot('profile', this.save.inbox.some((i) => !i.seen && (i.k === 'badge' || i.k === 'level')));
   }
 
   // ----------------------------------------------------------------------------------
@@ -367,61 +555,101 @@ export class Game {
             break;
           case Phase.LevelComplete:
             this.hud.setStatus('perfect', 'good');
+            this.hud.setTimer(null, 1);
             break;
           case Phase.Failed:
             this.hud.setStatus('missed', 'bad');
+            this.hud.setTimer(null, 1);
             break;
           default:
             break;
         }
       },
-      onRoundStart: (cfg: { count: number }, s: { level: number; lives: number }) => {
+      onRoundStart: (cfg: LevelConfig, s: Session) => {
         this.hud.setLevel(s.level);
         this.hud.setLives(s.lives);
         this.hud.setDots(cfg.count, 0);
       },
-      onRetry: (s: { lives: number; sequenceLength: number }) => {
-        this.hud.setStatus(s.lives === 1 ? 'lastLife' : 'tryAgain', s.lives === 1 ? 'bad' : 'neutral');
+      onRetry: (s: Session) => {
+        this.hud.setStatus(s.lives === 1 && s.maxLives > 1 ? 'lastLife' : 'tryAgain', s.lives === 1 ? 'bad' : 'neutral');
         this.hud.setDots(s.sequenceLength, 0);
       },
       onCheckpoint: (run: SavedRun) => this.save.saveRun(run),
-      onShowTile: (tile: number) => this.audio.tileOpen(tile),
+      onShowTile: (tile: number) => {
+        this.audio.tileOpen(tile);
+        if (this.save.settings.effect === 'pulse' && this.fx > 0.3) {
+          const p = this.grid.tileScreenPos(tile);
+          const half = (this.grid.cell / 2) * this.grid.screenScale;
+          this.particles.outline(p.x, p.y, half, TILE_LOOK.active, this.particleCount(14), 26);
+        }
+      },
       onHideTile: (tile: number) => this.audio.tileClose(tile),
-      onCorrect: (tile: number, pts: number, s: { score: number; progress: number; sequenceLength: number; streak: number }) => {
+      onCorrect: (tile: number, pts: number, s: Session) => {
         this.audio.correct(tile);
         this.haptics.correct();
         const p = this.grid.tileScreenPos(tile);
         const sc = this.grid.screenScale;
-        this.particles.burst(p.x, p.y, COLOR_SUCCESS, 12, 150 * sc + 40, 7 * Math.max(0.6, sc));
+        const n = this.particleCount(12);
+        if (n >= 2) this.particles.burst(p.x, p.y, FX_COLORS.success, n, 150 * sc + 40, 7 * Math.max(0.6, sc));
         this.hud.setScore(s.score, pts);
         this.hud.setDots(s.sequenceLength, s.progress);
         this.hud.setStreak(s.streak);
       },
-      onWrong: (_tile: number, _expected: number, s: { progress: number; sequenceLength: number; streak: number; lives: number }) => {
+      onWrong: (_tile: number, _expected: number, s: Session, timeout: boolean) => {
         this.hud.setLives(s.lives, true);
+        if (timeout) this.hud.setStatus('timeUp', 'bad');
         this.audio.wrong();
         this.haptics.wrong();
-        this.lighting.flash(COLOR_ERROR, 1, 1.1);
+        this.lighting.flash(FX_COLORS.error, 1, 1.1);
         this.hud.setDots(s.sequenceLength, s.progress, s.progress);
         this.hud.setStreak(s.streak);
       },
-      onLevelComplete: (bonus: number, s: { score: number }) => {
+      onLevelComplete: (bonus: number, s: Session) => {
         gsap.delayedCall(0.12, () => this.audio.levelUp());
         this.haptics.levelUp();
-        this.lighting.flash(COLOR_SUCCESS, 0.85, 1.2);
+        this.lighting.flash(FX_COLORS.success, 0.85, 1.2);
         const c = this.grid.root.position;
         const half = (this.grid.extent / 2) * this.grid.screenScale;
-        this.particles.outline(c.x, c.y, half, COLOR_SUCCESS, 40, 70);
+        const n = this.particleCount(40);
+        if (n >= 4) this.particles.outline(c.x, c.y, half, FX_COLORS.success, n, 70);
         this.hud.setScore(s.score, bonus);
       },
-      onGameOver: (run: RunSummary) => {
-        const rec = this.save.recordRun(run);
-        this.menu.setStats(this.save.stats);
-        this.menu.setRun(this.save.run);
-        this.screen = 'result';
-        this.result.show(run, rec, this.save.stats);
-      },
+      onGameOver: (run: RunSummary) => this.gameOver(run),
     };
+  }
+
+  private gameOver(run: RunSummary): void {
+    const day = run.mode === 'daily' ? this.controller.challengeDay : undefined;
+    const xpBefore = this.save.profile.xp;
+    const rec = this.save.recordRun(run, day);
+    let dailyDone = false;
+    if (run.mode === 'daily' && day) dailyDone = this.save.recordDaily(day, run.score, run.win).firstCompletion;
+    const newRecord = rec.newBestScore && rec.previousBest > 0;
+    const prog = afterRun(this.save, run, newRecord, dailyDone, day ?? this.controller.challengeDay);
+    this.screen = 'result';
+    this.result.show(run, rec, this.save.modeStats(run.mode), prog, xpBefore);
+    this.celebrate(prog.events);
+  }
+
+  /** Toasts, a reward sound and a haptic for badges, quests, level-ups and unlocks. */
+  private celebrate(events: ProgressEvent[]): void {
+    let delay = 900;
+    let any = false;
+    for (const e of events) {
+      if (e.k === 'quest') this.toasts.show('target', t('questCompleted'), `${tk(`q_${e.id}`)} · +${e.xp} XP`, 'accent', delay);
+      else if (e.k === 'badge') this.toasts.show('trophy', t('badgeUnlocked'), `${tk(`badge_${e.id}`)} · +${e.xp} XP`, 'gold', delay);
+      else if (e.k === 'level') this.toasts.show('star', t('levelReached'), tf('levelUpTo', { n: e.level }), 'gold', delay);
+      else if (e.k === 'unlock') this.toasts.show('gift', t('newUnlock'), `${tk(`reward_${e.reward.kind}`)} · ${tk(`${e.reward.kind}_${e.reward.id}`)}`, 'accent', delay);
+      else continue;
+      any = true;
+      delay += 650;
+    }
+    if (any) {
+      gsap.delayedCall(0.9, () => {
+        this.audio.reward();
+        this.haptics.levelUp();
+      });
+    }
   }
 
   // ----------------------------------------------------------------------------------
@@ -429,10 +657,19 @@ export class Game {
   // ----------------------------------------------------------------------------------
 
   private applySettings(patch: Partial<Settings>): void {
+    // Locked rewards cannot be applied (UI disables them; this is the hard guard).
+    if (patch.theme && !isUnlocked(this.save, 'theme', patch.theme)) delete patch.theme;
+    if (patch.finish && !isUnlocked(this.save, 'finish', patch.finish)) delete patch.finish;
+    if (patch.effect && !isUnlocked(this.save, 'effect', patch.effect)) delete patch.effect;
+    if (patch.soundPack && !isUnlocked(this.save, 'sound', patch.soundPack)) delete patch.soundPack;
     this.save.updateSettings(patch);
     if (patch.sound !== undefined) {
       this.audio.setEnabled(patch.sound);
       if (patch.sound) this.audio.uiTap();
+    }
+    if (patch.soundPack !== undefined) {
+      this.audio.setPack(patch.soundPack);
+      this.audio.correct(7);
     }
     if (patch.haptics !== undefined) {
       this.haptics.enabled = patch.haptics;
@@ -441,16 +678,22 @@ export class Game {
     if (patch.quality !== undefined) {
       this.renderer.setQuality(patch.quality);
       this.loop.perf.reset();
+      this.applyMotion();
       this.layout();
     }
+    if (patch.theme !== undefined) applyThemeCss(THEMES[patch.theme]);
+    if (patch.theme !== undefined || patch.finish !== undefined || patch.effect !== undefined) {
+      this.applyLook();
+      if (this.screen === 'menu') this.home.render();
+    }
+    if (patch.intensity !== undefined || patch.reduceMotion !== undefined) this.applyMotion();
     if (patch.showFps !== undefined) this.devOverlay.setVisible(patch.showFps);
     if (patch.lang !== undefined) {
       setLang(patch.lang);
       applyI18n(document);
       this.hud.refreshLang();
-      this.menu.setStats(this.save.stats);
-      this.menu.setRun(this.save.run);
-      this.stats.update(this.save.stats);
+      this.refreshPages();
+      this.modeSheet.render();
     }
     this.settings.sync(this.save.settings);
   }
@@ -458,6 +701,7 @@ export class Game {
   private devInfo(): DevInfo {
     const p = this.loop.perf;
     const r = this.renderer;
+    const mem = (performance as unknown as { memory?: { usedJSHeapSize: number } }).memory;
     return {
       instantFps: p.instantFps,
       averageFps: p.averageFps,
@@ -472,6 +716,7 @@ export class Game {
       backend: r.backendName,
       gpu: r.gpuName,
       audio: this.audio.isEnabled ? this.audio.state : 'off',
+      memory: mem ? `${(mem.usedJSHeapSize / 1048576).toFixed(1)} MB` : '—',
     };
   }
 
@@ -483,12 +728,10 @@ export class Game {
     new ResizeObserver(this.queueLayout).observe(this.host);
     window.addEventListener('resize', this.queueLayout);
     window.visualViewport?.addEventListener('resize', this.queueLayout);
-    // iOS reports final sizes a moment after rotation.
     window.addEventListener('orientationchange', () => {
       this.queueLayout();
       window.setTimeout(this.queueLayout, 350);
     });
-    // DPR can change when a window moves between displays or the page is zoomed.
     const watchDpr = (): void => {
       const mq = window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
       mq.addEventListener(
@@ -515,6 +758,8 @@ export class Game {
       this.queueLayout();
       this.loop.start();
       if (!this.pause.isOpen) this.audio.resume();
+      // A new day may have started while the page was in the background.
+      if (this.screen === 'menu' && startupRefresh(this.save)) this.refreshPages();
     };
     document.addEventListener('visibilitychange', () => (document.hidden ? onHidden() : onVisible()));
     window.addEventListener('pagehide', onHidden);
@@ -522,24 +767,32 @@ export class Game {
       if (!document.hidden) onVisible();
     });
 
-    // No page scrolling, rubber-banding, pinch or double-tap zoom. Sheets may scroll.
+    // No page rubber-banding, pinch or double-tap zoom. Pages and sheets scroll natively.
     document.addEventListener(
       'touchmove',
       (e) => {
         const target = e.target as HTMLElement | null;
-        if (!target?.closest('.sheet-body')) e.preventDefault();
+        if (!target?.closest('.sheet-body, .page-scroll, .result-card')) e.preventDefault();
       },
       { passive: false },
     );
     for (const type of ['gesturestart', 'gesturechange', 'dblclick']) {
       document.addEventListener(type, (e) => e.preventDefault(), { passive: false });
     }
-    document.addEventListener('contextmenu', (e) => e.preventDefault());
+    document.addEventListener('contextmenu', (e) => {
+      if (!(e.target as HTMLElement | null)?.closest('input')) e.preventDefault();
+    });
 
-    // WebGL context loss (rare on mobile under memory pressure): reload cleanly.
     this.renderer.app.canvas.addEventListener('webglcontextlost', (e) => {
       e.preventDefault();
       window.setTimeout(() => window.location.reload(), 300);
     });
   }
+}
+
+/** Roll quests over if the date changed; returns true when something changed. */
+function startupRefresh(save: SaveManager): boolean {
+  const before = `${save.quests.day}|${save.quests.week}`;
+  startup(save);
+  return `${save.quests.day}|${save.quests.week}` !== before;
 }

@@ -55,17 +55,45 @@ export function roundRectPath(
 /** Corner radius used by every tile texture. */
 export const tileRadius = (size: number): number => Math.round(size * 0.2);
 
+/** Theme + personalisation inputs of the procedural tile textures. */
+export interface TileStyle {
+  key: string;
+  face: [string, string, string];
+  border: [string, string, string];
+  shadow: string;
+  sheen: number;
+  frost: number;
+  /** glass: frosted, reflective · solid: flat matte surface with a crisp edge. */
+  finish: 'glass' | 'solid';
+}
+
+const DEFAULT_STYLE: TileStyle = {
+  key: 'default',
+  face: ['#2D3039', '#252830', '#1F2228'],
+  border: ['rgba(120,128,142,0.95)', '#454A55', 'rgba(52,56,64,0.9)'],
+  shadow: 'rgba(0,0,0,0.85)',
+  sheen: 1,
+  frost: 7,
+  finish: 'glass',
+};
+
 export class AssetManager {
+  private style: TileStyle = DEFAULT_STYLE;
   private tileSet: TileTextures | null = null;
   private builtFor = '';
   private particle: Texture | null = null;
+
+  /** Change the tile look; textures are rebuilt on the next getTileTextures call. */
+  setTileStyle(style: TileStyle): void {
+    this.style = style;
+  }
 
   /** Returns tile textures for the given CSS size, rebuilding only when needed. */
   getTileTextures(size: number, resolution: number): TileTextures {
     const s = Math.round(size);
     // Never rasterise more pixels than useful: cap at 3x.
     const res = Math.min(3, Math.max(1, resolution));
-    const key = `${s}@${res.toFixed(2)}`;
+    const key = `${s}@${res.toFixed(2)}#${this.style.key}`;
     if (this.tileSet && this.builtFor === key) return this.tileSet;
     const old = this.tileSet;
     this.tileSet = this.buildTileSet(s, res);
@@ -129,13 +157,15 @@ export class AssetManager {
   }
 
   private buildTileSet(size: number, res: number): TileTextures {
+    const st = this.style;
+    const glass = st.finish === 'glass';
     const r = tileRadius(size);
     const pad = Math.ceil(size * 0.42);
     const full = size + pad * 2;
 
     // --- Shadow -------------------------------------------------------------
     const [shC, sh] = this.canvas(full, full, res);
-    this.blurredShape(sh, res, size * 0.16, 'rgba(0,0,0,0.85)', () =>
+    this.blurredShape(sh, res, size * 0.16, st.shadow, () =>
       roundRectPath(sh, pad + size * 0.04, pad + size * 0.04, size * 0.92, size * 0.92, r),
     );
     // Tight contact shadow for realism.
@@ -153,9 +183,9 @@ export class AssetManager {
     const [fC, f] = this.canvas(size, size, res);
     roundRectPath(f, 0, 0, size, size, r);
     const base = f.createLinearGradient(0, 0, size * 0.25, size);
-    base.addColorStop(0, '#2D3039');
-    base.addColorStop(0.55, '#252830');
-    base.addColorStop(1, '#1F2228');
+    base.addColorStop(0, st.face[0]);
+    base.addColorStop(0.55, st.face[1]);
+    base.addColorStop(1, glass ? st.face[2] : st.face[1]);
     f.fillStyle = base;
     f.fill();
     f.save();
@@ -163,7 +193,7 @@ export class AssetManager {
     f.clip();
     // Soft top light falloff.
     const topLight = f.createLinearGradient(0, 0, 0, size * 0.6);
-    topLight.addColorStop(0, 'rgba(255,255,255,0.075)');
+    topLight.addColorStop(0, glass ? 'rgba(255,255,255,0.075)' : 'rgba(255,255,255,0.03)');
     topLight.addColorStop(1, 'rgba(255,255,255,0)');
     f.fillStyle = topLight;
     f.fillRect(0, 0, size, size);
@@ -171,21 +201,21 @@ export class AssetManager {
     f.beginPath();
     f.rect(-size, -size, size * 3, size * 3);
     roundRectPath(f, 0, 0, size, size, r, false);
-    f.shadowColor = 'rgba(0,0,0,0.55)';
+    f.shadowColor = glass ? 'rgba(0,0,0,0.55)' : 'rgba(0,0,0,0.25)';
     f.shadowBlur = size * 0.09 * res;
     f.shadowOffsetY = -size * 0.03 * res;
     f.fillStyle = '#000';
     f.fill('evenodd');
     f.restore();
-    this.frost(f, size, res);
+    if (glass && st.frost > 0) this.frost(f, size, res, st.frost);
     // Border: brighter where light hits (top), darker at the bottom.
     roundRectPath(f, 0.5, 0.5, size - 1, size - 1, r - 0.5);
     const border = f.createLinearGradient(0, 0, 0, size);
-    border.addColorStop(0, 'rgba(120,128,142,0.95)');
-    border.addColorStop(0.25, '#454A55');
-    border.addColorStop(1, 'rgba(52,56,64,0.9)');
+    border.addColorStop(0, st.border[0]);
+    border.addColorStop(0.25, st.border[1]);
+    border.addColorStop(1, st.border[2]);
     f.strokeStyle = border;
-    f.lineWidth = 1;
+    f.lineWidth = glass ? 1 : 1.4;
     f.stroke();
     // Hairline specular highlight on the top edge.
     f.save();
@@ -209,14 +239,15 @@ export class AssetManager {
     roundRectPath(sn, 0, 0, size, size, r);
     sn.clip();
     const sg = sn.createLinearGradient(0, 0, size, size);
-    sg.addColorStop(0, 'rgba(255,255,255,0.11)');
-    sg.addColorStop(0.32, 'rgba(255,255,255,0.035)');
+    const sh2 = glass ? st.sheen : st.sheen * 0.25;
+    sg.addColorStop(0, `rgba(255,255,255,${(0.11 * sh2).toFixed(3)})`);
+    sg.addColorStop(0.32, `rgba(255,255,255,${(0.035 * sh2).toFixed(3)})`);
     sg.addColorStop(0.42, 'rgba(255,255,255,0)');
     sg.addColorStop(1, 'rgba(255,255,255,0)');
     sn.fillStyle = sg;
     sn.fillRect(0, 0, size, size);
     const spot = sn.createRadialGradient(size * 0.28, size * 0.18, 0, size * 0.28, size * 0.18, size * 0.45);
-    spot.addColorStop(0, 'rgba(255,255,255,0.07)');
+    spot.addColorStop(0, `rgba(255,255,255,${(0.07 * sh2).toFixed(3)})`);
     spot.addColorStop(1, 'rgba(255,255,255,0)');
     sn.fillStyle = spot;
     sn.fillRect(0, 0, size, size);
@@ -289,7 +320,7 @@ export class AssetManager {
   }
 
   /** Very fine luminance noise inside the tile: gives the glass a matte, frosted feel. */
-  private frost(ctx: CanvasRenderingContext2D, size: number, res: number): void {
+  private frost(ctx: CanvasRenderingContext2D, size: number, res: number, amount: number): void {
     const w = Math.ceil(size * res);
     const img = ctx.getImageData(0, 0, w, w);
     const d = img.data;
@@ -300,7 +331,7 @@ export class AssetManager {
     };
     for (let i = 0; i < d.length; i += 4) {
       if (d[i + 3] === 0) continue;
-      const n = (rand() - 0.5) * 7;
+      const n = (rand() - 0.5) * amount;
       d[i] = Math.max(0, Math.min(255, d[i] + n));
       d[i + 1] = Math.max(0, Math.min(255, d[i + 1] + n));
       d[i + 2] = Math.max(0, Math.min(255, d[i + 2] + n));

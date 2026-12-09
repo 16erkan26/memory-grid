@@ -38,6 +38,13 @@ uniform vec4 uLightB;
 uniform vec4 uFocus;      // xy: position (px), z: radius (px), w: intensity
 uniform vec3 uAccent;     // accent colour (linear-ish rgb)
 uniform float uAccentAmt; // 0..1
+uniform vec3 uTop;        // theme background, top
+uniform vec3 uBottom;     // theme background, bottom
+uniform vec3 uColA;       // key light colours (theme)
+uniform vec3 uColB;
+uniform vec3 uColF;
+uniform float uVig;       // vignette strength
+uniform float uGain;      // overall light gain (lower on light themes)
 
 float hash12(vec2 p)
 {
@@ -56,18 +63,16 @@ void main(void)
 {
     vec2 p = vUV * uResolution;
 
-    vec3 top = vec3(0.094, 0.102, 0.125);   // #181A20
-    vec3 bottom = vec3(0.063, 0.067, 0.078); // #101114
-    vec3 col = mix(top, bottom, smoothstep(0.0, 1.0, vUV.y));
+    vec3 col = mix(uTop, uBottom, smoothstep(0.0, 1.0, vUV.y));
 
-    col += vec3(0.62, 0.68, 0.82) * softLight(p, uLightA);
-    col += vec3(0.80, 0.74, 0.70) * softLight(p, uLightB);
-    col += vec3(0.70, 0.73, 0.80) * softLight(p, uFocus);
+    col += uColA * softLight(p, uLightA) * uGain;
+    col += uColB * softLight(p, uLightB) * uGain;
+    col += uColF * softLight(p, uFocus) * uGain;
     col += uAccent * softLight(p, vec4(uFocus.xy, uFocus.z * 1.35, uAccentAmt * 0.11));
 
     vec2 q = (vUV - 0.5) * vec2(uResolution.x / max(uResolution.y, 1.0), 1.0);
     float vig = smoothstep(0.35, 1.15, length(q));
-    col *= 1.0 - vig * 0.5;
+    col *= 1.0 - vig * uVig;
 
     // Temporal dither (±1 LSB) kills gradient banding.
     float n = hash12(gl_FragCoord.xy + fract(uTime * 7.0) * 113.0) - 0.5;
@@ -85,6 +90,13 @@ export interface AmbientUniforms {
   uFocus: Float32Array;
   uAccent: Float32Array;
   uAccentAmt: number;
+  uTop: Float32Array;
+  uBottom: Float32Array;
+  uColA: Float32Array;
+  uColB: Float32Array;
+  uColF: Float32Array;
+  uVig: number;
+  uGain: number;
 }
 
 export class ShaderManager {
@@ -107,6 +119,13 @@ export class ShaderManager {
           uFocus: { value: new Float32Array([0, 0, 1, 0]), type: 'vec4<f32>' },
           uAccent: { value: new Float32Array([1, 1, 1]), type: 'vec3<f32>' },
           uAccentAmt: { value: 0, type: 'f32' },
+          uTop: { value: new Float32Array([0.05, 0.08, 0.125]), type: 'vec3<f32>' },
+          uBottom: { value: new Float32Array([0.03, 0.043, 0.063]), type: 'vec3<f32>' },
+          uColA: { value: new Float32Array([0.3, 0.85, 0.8]), type: 'vec3<f32>' },
+          uColB: { value: new Float32Array([0.35, 0.7, 0.95]), type: 'vec3<f32>' },
+          uColF: { value: new Float32Array([0.35, 0.95, 0.8]), type: 'vec3<f32>' },
+          uVig: { value: 0.5, type: 'f32' },
+          uGain: { value: 1, type: 'f32' },
         },
       },
     });

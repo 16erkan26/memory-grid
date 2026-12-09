@@ -24,6 +24,21 @@ export class Lighting {
     parent.addChildAt(mesh, 0);
   }
 
+  /** Apply a theme's background colours and light tints. */
+  setScene(scene: { top: number[]; bottom: number[]; lightA: number[]; lightB: number[]; focus: number[]; vignette: number; lightGain: number }): void {
+    const u = this.uniforms;
+    u.uTop.set(scene.top);
+    u.uBottom.set(scene.bottom);
+    u.uColA.set(scene.lightA);
+    u.uColB.set(scene.lightB);
+    u.uColF.set(scene.focus);
+    u.uVig = scene.vignette;
+    u.uGain = scene.lightGain;
+  }
+
+  /** Multiplier for accent washes (animation intensity / reduced motion). */
+  flashGain = 1;
+
   resize(w: number, h: number): void {
     this.w = w;
     this.h = h;
@@ -33,7 +48,12 @@ export class Lighting {
   }
 
   /** Move the focus light under the grid. */
-  setFocus(x: number, y: number, radius: number): void {
+  setFocus(x: number, y: number, radius: number, instant = false): void {
+    if (instant) {
+      gsap.killTweensOf(this.focus);
+      Object.assign(this.focus, { x, y, r: radius });
+      return;
+    }
     gsap.to(this.focus, { x, y, r: radius, duration: 0.8, ease: 'power3.inOut', overwrite: 'auto' });
   }
 
@@ -43,6 +63,8 @@ export class Lighting {
 
   /** Short coloured wash, e.g. green on level complete, coral on error. */
   flash(color: number, strength = 1, duration = 0.9): void {
+    strength *= this.flashGain;
+    if (strength <= 0) return;
     this.accent.r = ((color >> 16) & 255) / 255;
     this.accent.g = ((color >> 8) & 255) / 255;
     this.accent.b = (color & 255) / 255;

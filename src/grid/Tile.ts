@@ -6,8 +6,27 @@ const SLICES = 6;
 /** Scale of a closed tile; opening grows it to 1.0. */
 export const REST_SCALE = 0.94;
 
-const SIDE_DARK = { r: 0x0c, g: 0x0d, b: 0x10 };
-const SIDE_LIGHT = { r: 0x2a, g: 0x2d, b: 0x35 };
+const rgb = (c: number) => ({ r: (c >> 16) & 255, g: (c >> 8) & 255, b: c & 255 });
+
+/**
+ * Shared look of every tile, set from the active theme and the player's personalisation
+ * (Game.applyLook). Mutating it and marking tiles dirty restyles the board instantly.
+ */
+export const TILE_LOOK = {
+  /** Colour of a lit (active) tile. */
+  active: 0xffffff,
+  number: 0x1d2027,
+  sideDark: rgb(0x0c0d10),
+  sideLight: rgb(0x2a2d35),
+  /** Multipliers for the active-tile effect (glow / pulse / minimal). */
+  haloGain: 1,
+  coreGain: 1,
+  rimGain: 1,
+  setSides(dark: number, light: number): void {
+    this.sideDark = rgb(dark);
+    this.sideLight = rgb(light);
+  },
+};
 
 /**
  * Animatable state of a tile. GSAP tweens these plain numbers; the tile turns them into
@@ -138,6 +157,13 @@ export class Tile {
     this.dirty = true;
   }
 
+  /** Force a full restyle on the next update (theme change). */
+  restyle(): void {
+    this.numberText.style.fill = TILE_LOOK.number;
+    this.lastTint = -1;
+    this.dirty = true;
+  }
+
   applyTextures(tex: TileTextures, cell: number, gap: number): void {
     this.cell = cell;
     // Rasterise the digits at the same density as the tile textures so they stay crisp.
@@ -191,9 +217,11 @@ export class Tile {
       sl.position.set(ox * t, oy * t);
       sl.scale.set(scale * (0.985 + 0.015 * t));
       const k = t * t;
-      const r = SIDE_DARK.r + (SIDE_LIGHT.r - SIDE_DARK.r) * k;
-      const g = SIDE_DARK.g + (SIDE_LIGHT.g - SIDE_DARK.g) * k;
-      const b = SIDE_DARK.b + (SIDE_LIGHT.b - SIDE_DARK.b) * k;
+      const D = TILE_LOOK.sideDark;
+      const L = TILE_LOOK.sideLight;
+      const r = D.r + (L.r - D.r) * k;
+      const g = D.g + (L.g - D.g) * k;
+      const b = D.b + (L.b - D.b) * k;
       sl.tint = ((r | 0) << 16) | ((g | 0) << 8) | (b | 0);
     }
 
@@ -204,7 +232,7 @@ export class Tile {
 
     this.halo.position.set(hx + ox, hy + oy);
     this.halo.scale.set(scale * (1 + s.glow * 0.04));
-    this.halo.alpha = s.glow * 0.42;
+    this.halo.alpha = s.glow * 0.42 * TILE_LOOK.haloGain;
 
     this.lit.alpha = s.light;
     // The number only exists on the lit side: it fades and grows in with the light.
@@ -215,21 +243,22 @@ export class Tile {
       this.numberText.scale.set(0.82 + 0.18 * s.light);
     }
     this.sheen.alpha = 1 - s.light * 0.55;
-    this.coreSprite.alpha = s.core * 0.45;
+    this.coreSprite.alpha = s.core * 0.45 * TILE_LOOK.coreGain;
     this.coreSprite.scale.set(0.35 + s.core * 0.65);
     this.coreSprite.visible = s.core > 0.003;
     this.rimSprite.visible = s.rim > 0.003;
     this.halo.visible = s.glow > 0.003;
     this.lit.visible = s.light > 0.003;
-    this.rimSprite.alpha = s.rim;
+    this.rimSprite.alpha = s.rim * TILE_LOOK.rimGain;
 
-    const tint = mixColor(0xffffff, this.tintColor, s.tintMix);
+    const base = TILE_LOOK.active;
+    const tint = mixColor(base, this.tintColor, s.tintMix);
     if (tint !== this.lastTint) {
       this.lastTint = tint;
       this.lit.tint = tint;
       this.rimSprite.tint = tint;
       this.halo.tint = tint;
-      this.coreSprite.tint = mixColor(0xffffff, this.tintColor, s.tintMix * 0.6);
+      this.coreSprite.tint = mixColor(mixColor(base, 0xffffff, 0.5), this.tintColor, s.tintMix * 0.6);
     }
   }
 }

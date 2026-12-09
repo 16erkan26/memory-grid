@@ -1,7 +1,10 @@
 import type { Quality } from '../core/Renderer';
-import type { Lang, Settings as SettingsData } from '../storage/SaveManager';
-import { h, onPress } from './dom';
-import { t, type TKey } from './i18n';
+import type { Effect, Finish, Intensity, Lang, Settings as SettingsData } from '../storage/SaveManager';
+import type { SoundPack } from '../audio/AudioManager';
+import { THEME_ORDER, THEMES } from '../config/themes';
+import { rewardLevel, type RewardKind } from '../progress/Progression';
+import { h, icon, onPress } from './dom';
+import { t, tf, tk, type TKey } from './i18n';
 import { Sheet } from './Sheet';
 
 export interface DevInfo {
@@ -18,22 +21,32 @@ export interface DevInfo {
   backend: string;
   gpu: string;
   audio: string;
+  memory: string;
 }
 
 export interface SettingsActions {
   change(patch: Partial<SettingsData>): void;
   resetStats(): void;
   devInfo(): DevInfo;
+  playerLevel(): number;
+  autoReduced(): boolean;
   hapticsSupported: boolean;
   storageAvailable: boolean;
 }
 
-/** Settings sheet: sound, haptics, language, graphics quality and the developer panel. */
+/**
+ * Settings: appearance (theme, tile finish, active-tile effect), motion, sound & haptics,
+ * language & quality, data and the developer panel. Locked rewards are shown with the
+ * player level that unlocks them and cannot be selected.
+ */
 export class SettingsPanel {
   readonly sheet = new Sheet('settings');
-  private readonly toggles = new Map<string, HTMLButtonElement>();
+  private readonly toggles = new Map<keyof SettingsData, HTMLButtonElement>();
   private readonly segments = new Map<string, HTMLElement>();
+  private readonly lockable: Array<{ el: HTMLButtonElement; kind: RewardKind; id: string }> = [];
   private readonly dev = new Map<string, HTMLElement>();
+  private readonly themeGrid: HTMLElement;
+  private readonly autoNote: HTMLElement;
   private readonly resetBtn: HTMLButtonElement;
   private resetArmed = false;
   private devTimer = 0;
@@ -55,36 +68,82 @@ export class SettingsPanel {
         sw,
       );
     };
-    const segmented = <V extends string>(id: string, label: TKey, opts: Array<[V, TKey | string]>, onPick: (v: V) => void): HTMLElement => {
+    const segmented = <V extends string>(id: string, label: TKey, opts: Array<[V, string]>, onPick: (v: V) => void, kind?: RewardKind): HTMLElement => {
       const seg = h('div', { class: 'segmented', role: 'radiogroup' });
       for (const [v, key] of opts) {
         const b = h('button', { class: 'seg', type: 'button', role: 'radio', 'data-value': v });
         if (key.startsWith('@')) b.textContent = key.slice(1);
         else b.dataset.i18n = key;
         onPress(b, () => {
+          if (b.disabled) return;
           this.selectSegment(id, v);
           onPick(v);
         });
+        if (kind) this.lockable.push({ el: b, kind, id: v });
         seg.appendChild(b);
       }
       this.segments.set(id, seg);
       return h('div', { class: 'set-row set-row-col' }, h('div', { class: 'set-label' }, h('span', { 'data-i18n': label })), seg);
     };
 
+    // Theme swatches.
+    this.themeGrid = h('div', { class: 'theme-grid', role: 'radiogroup' });
+    for (const id of THEME_ORDER) {
+      const th = THEMES[id];
+      const sw = h(
+        'button',
+        { class: 'theme-swatch', type: 'button', role: 'radio', 'data-value': id },
+        h(
+          'span',
+          { class: 'swatch-art', 'aria-hidden': 'true', style: `background:${th.css.bg}` },
+          h('i', { style: `background:${th.tile.face[1]}` }),
+          h('i', { style: `background:${th.css.accent};box-shadow:0 0 10px ${th.css.accent}` }),
+          h('i', { style: `background:${th.tile.face[1]}` }),
+          h('i', { style: `background:${th.tile.face[1]}` }),
+        ),
+        h('span', { class: 'swatch-name', 'data-i18n': `theme_${id}` }),
+        h('span', { class: 'swatch-lock' }, icon('lock', 12), h('span', {})),
+      );
+      onPress(sw, () => {
+        if (sw.disabled) return;
+        this.actions.change({ theme: id });
+      });
+      this.lockable.push({ el: sw, kind: 'theme', id });
+      this.themeGrid.append(sw);
+    }
+
+    this.autoNote = h('p', { class: 'set-note', hidden: true }, t('autoReduced'));
     body.append(
+      h('p', { class: 'set-heading', 'data-i18n': 'appearance' }),
+      h(
+        'div',
+        { class: 'set-group' },
+        h('div', { class: 'set-row set-row-col' }, h('div', { class: 'set-label' }, h('span', { 'data-i18n': 'theme' })), this.themeGrid),
+        segmented<Finish>('finish', 'tileFinish', [['glass', 'finish_glass'], ['solid', 'finish_solid']], (v) => this.actions.change({ finish: v }), 'finish'),
+        segmented<Effect>('effect', 'activeEffect', [['glow', 'effect_glow'], ['pulse', 'effect_pulse'], ['minimal', 'effect_minimal']], (v) => this.actions.change({ effect: v }), 'effect'),
+      ),
+      h('p', { class: 'set-heading', 'data-i18n': 'motion' }),
+      h(
+        'div',
+        { class: 'set-group' },
+        segmented<Intensity>('intensity', 'intensity', [['high', 'iHigh'], ['normal', 'iNormal'], ['low', 'iLow']], (v) => this.actions.change({ intensity: v })),
+        toggle('reduceMotion', 'reduceMotion', 'reduceMotionNote'),
+        this.autoNote,
+      ),
+      h('p', { class: 'set-heading', 'data-i18n': 'soundAndHaptics' }),
       h(
         'div',
         { class: 'set-group' },
         toggle('sound', 'sound'),
+        segmented<SoundPack>('soundPack', 'soundPack', [['soft', 'sound_soft'], ['glass', 'sound_glass'], ['wood', 'sound_wood']], (v) => this.actions.change({ soundPack: v }), 'sound'),
         toggle('haptics', 'haptics', actions.hapticsSupported ? undefined : 'hapticsUnsupported'),
       ),
+      h('p', { class: 'set-heading', 'data-i18n': 'general' }),
       h(
         'div',
         { class: 'set-group' },
         segmented<Lang>('lang', 'language', [['tr', '@Türkçe'], ['en', '@English']], (v) => this.actions.change({ lang: v })),
-        segmented<Quality>('quality', 'quality', [['auto', 'qAuto'], ['high', 'qHigh'], ['low', 'qLow']], (v) =>
-          this.actions.change({ quality: v }),
-        ),
+        segmented<Quality>('quality', 'quality', [['auto', 'qAuto'], ['high', 'qHigh'], ['low', 'qLow']], (v) => this.actions.change({ quality: v })),
       ),
     );
 
@@ -99,6 +158,7 @@ export class SettingsPanel {
       ['backend', 'renderer'],
       ['gpu', 'gpu'],
       ['audio', 'audioState'],
+      ['mem', 'memory'],
     ];
     const devList = h('dl', { class: 'dev-list' });
     for (const [id, key] of devRows) {
@@ -120,14 +180,10 @@ export class SettingsPanel {
     });
 
     body.append(
-      h(
-        'div',
-        { class: 'set-group' },
-        h('p', { class: 'set-heading', 'data-i18n': 'developer' }),
-        toggle('showFps', 'fpsOverlay'),
-        devList,
-      ),
-      this.resetBtn,
+      h('p', { class: 'set-heading', 'data-i18n': 'data' }),
+      h('div', { class: 'set-group set-pad' }, h('p', { class: 'set-text', 'data-i18n': 'dataNote' }), this.resetBtn),
+      h('p', { class: 'set-heading', 'data-i18n': 'developer' }),
+      h('div', { class: 'set-group' }, toggle('showFps', 'fpsOverlay'), devList),
     );
     if (!actions.storageAvailable) body.appendChild(h('p', { class: 'set-note', 'data-i18n': 'storageOff' }));
 
@@ -151,9 +207,35 @@ export class SettingsPanel {
   }
 
   sync(s: Readonly<SettingsData>): void {
-    for (const [id, sw] of this.toggles) sw.setAttribute('aria-checked', String(Boolean(s[id as keyof SettingsData])));
+    for (const [id, sw] of this.toggles) sw.setAttribute('aria-checked', String(Boolean(s[id])));
     this.selectSegment('lang', s.lang);
     this.selectSegment('quality', s.quality);
+    this.selectSegment('finish', s.finish);
+    this.selectSegment('effect', s.effect);
+    this.selectSegment('intensity', s.intensity);
+    this.selectSegment('soundPack', s.soundPack);
+    for (const b of Array.from(this.themeGrid.children) as HTMLElement[]) {
+      const on = b.dataset.value === s.theme;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-checked', String(on));
+    }
+    // Locks.
+    const lv = this.actions.playerLevel();
+    for (const { el, kind, id } of this.lockable) {
+      const need = rewardLevel(kind, id);
+      const locked = lv < need;
+      el.disabled = locked;
+      el.classList.toggle('locked', locked);
+      el.title = locked ? `${t('locked')} · ${tf('unlockAt', { n: need })}` : '';
+      const lockLabel = el.querySelector('.swatch-lock span');
+      if (lockLabel) lockLabel.textContent = tf('unlockAt', { n: need });
+      if (el.classList.contains('seg')) {
+        const base = tk(el.dataset.i18n ?? '');
+        el.textContent = locked ? `${base} · ${need}` : base;
+        if (locked) el.prepend(icon('lock', 11));
+      }
+    }
+    this.autoNote.hidden = !this.actions.autoReduced();
   }
 
   open(): void {
@@ -183,5 +265,6 @@ export class SettingsPanel {
     set('backend', d.backend);
     set('gpu', d.gpu);
     set('audio', d.audio);
+    set('mem', d.memory);
   }
 }

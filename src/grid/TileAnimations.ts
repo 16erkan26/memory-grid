@@ -1,8 +1,11 @@
 import { gsap } from 'gsap';
 import { REST_SCALE, type Tile } from './Tile';
 
-export const COLOR_SUCCESS = 0x7ed6a0;
-export const COLOR_ERROR = 0xf2766b;
+/** Motion preferences (reduced motion turns the error shake off). */
+export const MOTION = { shake: 1 };
+
+/** Feedback colours; replaced by the active theme (see Game.applyTheme). */
+export const FX_COLORS = { success: 0x55dda5, error: 0xff647c };
 
 /**
  * All tile motion lives here. Every function first kills whatever is running on that
@@ -64,7 +67,7 @@ export const TileAnimations = {
   /** Correct pick: soft green confirmation pulse, then settle back. */
   success(tile: Tile): gsap.core.Timeline {
     this.kill(tile);
-    tile.tintColor = COLOR_SUCCESS;
+    tile.tintColor = FX_COLORS.success;
     const tl = gsap.timeline({ onUpdate: tile.markDirty });
     tl.to(tile.s, { press: 1, duration: 0.06, ease: 'power2.out' }, 0)
       .to(tile.s, { press: 0, duration: 0.28, ease: 'back.out(2.2)' }, 0.06)
@@ -76,14 +79,26 @@ export const TileAnimations = {
     return tl;
   },
 
+  /** Visual mode: a found tile stays raised and softly tinted until the round ends. */
+  hold(tile: Tile): gsap.core.Timeline {
+    this.kill(tile);
+    tile.tintColor = FX_COLORS.success;
+    const tl = gsap.timeline({ onUpdate: tile.markDirty });
+    tl.to(tile.s, { press: 1, duration: 0.06, ease: 'power2.out' }, 0)
+      .to(tile.s, { press: 0, duration: 0.28, ease: 'back.out(2.2)' }, 0.06)
+      .to(tile.s, { tintMix: 0.85, light: 0.8, rim: 0.9, glow: 0.7, core: 0.5, duration: 0.14, ease: 'power2.out' }, 0)
+      .to(tile.s, { lift: 0.6, scale: 1, duration: 0.22, ease: 'back.out(1.8)' }, 0.04);
+    return tl;
+  },
+
   /** Wrong pick: coral flash and a controlled, decaying shake. */
   error(tile: Tile): gsap.core.Timeline {
     this.kill(tile);
-    tile.tintColor = COLOR_ERROR;
+    tile.tintColor = FX_COLORS.error;
     const tl = gsap.timeline({ onUpdate: tile.markDirty });
     tl.to(tile.s, { tintMix: 1, light: 0.9, rim: 1, glow: 1, core: 0.6, lift: 0.5, scale: 0.985, duration: 0.1, ease: 'power2.out' }, 0)
       .to(tile.s, {
-        keyframes: { shake: [0, -7, 6, -5, 4, -2.5, 1.2, 0] },
+        keyframes: { shake: [0, -7, 6, -5, 4, -2.5, 1.2, 0].map((v) => v * MOTION.shake) },
         duration: 0.46,
         ease: 'none',
       }, 0.02);

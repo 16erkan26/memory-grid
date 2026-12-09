@@ -7,8 +7,11 @@ export interface PlaybackHooks {
   onDone(): void;
 }
 
+export type Rng = () => number;
+
 /** Cryptographically strong integer in [0, max). Falls back to Math.random. */
-function randInt(max: number): number {
+function randInt(max: number, rng?: Rng): number {
+  if (rng) return Math.floor(rng() * max);
   if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
     const buf = new Uint32Array(1);
     // Rejection sampling avoids modulo bias.
@@ -28,14 +31,17 @@ export class SequenceEngine {
   private timeline: gsap.core.Timeline | null = null;
   private previous: number[] = [];
 
-  /** `count` distinct tiles in random order (partial Fisher–Yates). Never equals the previous sequence. */
-  generate(count: number): number[] {
+  /**
+   * `count` distinct tiles in random order (partial Fisher–Yates). Never equals the previous
+   * sequence. With `rng` the result is deterministic (Daily Challenge).
+   */
+  generate(count: number, rng?: Rng): number[] {
     const n = Math.min(count, GRID_SIZE);
     let seq: number[];
     do {
       const pool = Array.from({ length: GRID_SIZE }, (_, i) => i);
       for (let i = 0; i < n; i++) {
-        const j = i + randInt(GRID_SIZE - i);
+        const j = i + randInt(GRID_SIZE - i, rng);
         const tmp = pool[i];
         pool[i] = pool[j];
         pool[j] = tmp;
@@ -44,6 +50,32 @@ export class SequenceEngine {
     } while (this.sameAsPrevious(seq));
     this.previous = seq;
     return seq;
+  }
+
+  /**
+   * Endless mode: the previous sequence plus one new tile. Tiles may repeat across the
+   * sequence, but never twice in a row (that would be ambiguous to watch and to tap).
+   */
+  extend(seq: readonly number[]): number[] {
+    const last = seq.length ? seq[seq.length - 1] : -1;
+    let next = randInt(GRID_SIZE);
+    while (next === last) next = randInt(GRID_SIZE);
+    const out = [...seq, next];
+    this.previous = out;
+    return out;
+  }
+
+  /** Visual mode: open every tile of the pattern at once for `show` seconds. */
+  flash(tiles: readonly number[], show: number, hooks: PlaybackHooks, leadIn = 0.35): void {
+    this.cancel();
+    const tl = gsap.timeline();
+    tl.call(() => tiles.forEach((t, i) => hooks.onOpen(t, i)), undefined, leadIn);
+    tl.call(() => tiles.forEach((t, i) => hooks.onClose(t, i)), undefined, leadIn + show);
+    tl.call(() => {
+      this.timeline = null;
+      hooks.onDone();
+    }, undefined, leadIn + show + 0.35);
+    this.timeline = tl;
   }
 
   private sameAsPrevious(seq: number[]): boolean {
