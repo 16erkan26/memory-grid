@@ -26,7 +26,9 @@ export class Renderer {
     await this.app.init({
       preference: 'webgl',
       powerPreference: 'high-performance',
-      antialias: true,
+      // MSAA buys nothing for these sprite-based visuals (edges are anti-aliased in the
+      // textures) but costs a lot of fill and bandwidth on high-density phone screens.
+      antialias: (window.devicePixelRatio || 1) < 2,
       backgroundAlpha: 1,
       background: 0x080b10,
       resolution: this.targetResolution(),

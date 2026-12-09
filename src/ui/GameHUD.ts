@@ -180,15 +180,18 @@ export class GameHUD {
   /** Countdown bar (Timed mode). `left` = seconds left, or null to hide. */
   setTimer(left: number | null, ratio: number): boolean {
     if (left === null) {
-      this.timerEl.hidden = true;
+      // Called every frame: touch the DOM only when something actually changes.
+      if (!this.timerEl.hidden) this.timerEl.hidden = true;
       this.lastTimerSec = -1;
       return false;
     }
-    this.timerEl.hidden = false;
-    this.timerFill.style.transform = `scaleX(${Math.max(0, Math.min(1, ratio))})`;
-    this.timerEl.classList.toggle('low', left <= 3);
+    if (this.timerEl.hidden) this.timerEl.hidden = false;
+    this.timerFill.style.transform = `scaleX(${Math.max(0, Math.min(1, ratio)).toFixed(3)})`;
+    const low = left <= 3;
+    if (low !== this.timerEl.classList.contains('low')) this.timerEl.classList.toggle('low', low);
     const sec = Math.ceil(left);
-    this.timerText.textContent = `${left.toFixed(1)} s`;
+    const txt = `${left.toFixed(1)} s`;
+    if (this.timerText.textContent !== txt) this.timerText.textContent = txt;
     const tick = sec !== this.lastTimerSec && sec <= 3 && sec > 0;
     this.lastTimerSec = sec;
     return tick;

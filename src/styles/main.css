@@ -600,6 +600,18 @@ button:focus-visible,
 .shell.active > * {
   pointer-events: auto;
 }
+/* While a game runs the dashboard must be truly gone: not drawn, not composited over the
+   board and never hit-tested (a visible child of a hidden parent would still catch taps). */
+.shell:not(.active),
+.shell:not(.active) *,
+.shell:not(.active) *::after {
+  pointer-events: none !important;
+  animation-play-state: paused !important;
+}
+.shell:not(.active) .page.current {
+  visibility: hidden;
+  transition: visibility 0s linear 0.4s;
+}
 .page {
   position: absolute;
   inset: 0 0 calc(var(--tabbar-h) + var(--sab)) 0;

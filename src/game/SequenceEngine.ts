@@ -74,7 +74,7 @@ export class SequenceEngine {
     tl.call(() => {
       this.timeline = null;
       hooks.onDone();
-    }, undefined, leadIn + show + 0.35);
+    }, undefined, leadIn + show + 0.15);
     this.timeline = tl;
   }
 
@@ -96,11 +96,12 @@ export class SequenceEngine {
       tl.call(() => hooks.onOpen(tile, i), undefined, t);
       tl.call(() => hooks.onClose(tile, i), undefined, t + show);
     });
-    // Let the last close animation settle before handing control to the player.
+    // Hand control to the player almost as soon as the last tile starts closing: players
+    // who answer quickly must not lose their first tap to a dead window.
     tl.call(() => {
       this.timeline = null;
       hooks.onDone();
-    }, undefined, leadIn + (seq.length - 1) * step + show + 0.3);
+    }, undefined, leadIn + (seq.length - 1) * step + show + 0.1);
     this.timeline = tl;
   }
 
