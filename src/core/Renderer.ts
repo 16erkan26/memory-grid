@@ -1,9 +1,10 @@
 import { Application, type Renderer as PixiRenderer, type WebGLRenderer } from 'pixi.js';
 
-export type Quality = 'auto' | 'high' | 'low';
+export type Quality = 'auto' | 'high' | 'balanced' | 'low';
 
 const QUALITY_MAX_DPR: Record<Quality, number> = {
   high: 3,
+  balanced: 2,
   auto: 2,
   low: 1.25,
 };

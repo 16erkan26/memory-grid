@@ -1,3 +1,4 @@
+import { DEV_MODE } from './devMode';
 import { Container } from 'pixi.js';
 import { gsap } from 'gsap';
 import { AssetManager } from './AssetManager';
@@ -18,8 +19,6 @@ import { levelConfig, MODES, type LevelConfig, type ModeId, type PracticeConfig 
 import { afterRun, levelFromXp, startup, type ProgressEvent } from '../progress/Progression';
 import { PracticeSheet } from '../ui/PracticeSheet';
 import { InstallManager } from './InstallManager';
-import { chapterDef, chapterFor, rgbArr } from '../config/chapters';
-import { ChapterOverlay } from '../ui/ChapterOverlay';
 import { AppShell, type TabId } from '../ui/AppShell';
 import { HomePage } from '../ui/pages/HomePage';
 import { ModesPage } from '../ui/pages/ModesPage';
@@ -74,7 +73,6 @@ export class Game {
   practiceSheet!: PracticeSheet;
   readonly installer = new InstallManager();
   inbox!: InboxSheet;
-  chapterOverlay!: ChapterOverlay;
   toasts!: Toasts;
   pause!: Sheet;
   devOverlay!: DevOverlay;
@@ -91,7 +89,6 @@ export class Game {
   private transitionUntil = 0;
   private lastRender = 0;
   private forceRenderFrames = 2;
-  private gridVisible = true;
   /** Effect multiplier from animation intensity, reduced motion and device performance. */
   private fx = 1;
 
@@ -99,7 +96,12 @@ export class Game {
     return this.save.settings.reduceMotion ? 0.35 : 0.75;
   }
 
+  /** Dev diagnostics: how long start-up and the last game launch took. */
+  initMs = 0;
+  playMs = 0;
+
   async start(host: HTMLElement, ui: HTMLElement): Promise<void> {
+    const t0 = performance.now();
     this.host = host;
     const st = this.save.settings;
     setLang(st.lang);
@@ -126,40 +128,16 @@ export class Game {
     this.grid.onInputChange = (on) => this.hud?.setInputEnabled(on);
 
     // --- UI ----------------------------------------------------------------------
-    this.home = new HomePage(this.grid, this.save, {
+    this.home = new HomePage(this.save, {
       play: (m) => this.play(m),
       continueRun: (m) => this.continueRun(m),
       selectMode: (m) => this.selectMode(m),
-      openModeInfo: (m) => {
-        this.audio.uiTap();
-        if (m === 'practice') this.practiceSheet.open();
-        else this.modeSheet.open(m);
-      },
-      openPractice: () => {
-        this.audio.uiTap();
-        this.practiceSheet.open();
-      },
-      practiceSize: (n) => {
-        const p = this.save.settings.practice;
-        this.applySettings({ practice: { ...p, size: n as PracticeConfig['size'] } });
-        this.selectMode('practice');
-        this.home.render();
-        this.setBoardSize(n);
-      },
-      setBoard: (n) => {
-        if (this.screen === 'menu') this.setBoardSize(n);
-      },
+      openModeInfo: (m) => this.openModeInfo(m),
       install: () => {
         void this.installer.prompt().then(() => this.refreshInstall());
       },
       hideInstall: () => {
         this.applySettings({ installHidden: true });
-        this.home.render();
-      },
-      pickChapter: (id) => {
-        this.audio.uiTap();
-        this.haptics.light();
-        this.applySettings({ chapter: id });
         this.home.render();
       },
       openSettings: () => this.openSettings(),
@@ -170,14 +148,20 @@ export class Game {
       goTab: (tab) => this.shell.go(tab),
     });
     this.home.setMode(this.mode);
-    this.modesPage = new ModesPage(
-      this.save,
-      () => this.mode,
-      (m) => {
-        this.selectMode(m);
-        this.shell.go('home');
+    this.modesPage = new ModesPage(this.save, () => this.mode, {
+      open: (m) => this.openModeInfo(m),
+      practiceSize: (n) => {
+        const p = this.save.settings.practice;
+        this.applySettings({ practice: { ...p, size: n as PracticeConfig['size'] } });
+        this.selectMode('practice');
+        this.modesPage.render();
+        this.home.render();
       },
-    );
+      openPractice: () => {
+        this.audio.uiTap();
+        this.practiceSheet.open();
+      },
+    });
     this.statsPage = new StatsPage(this.save, (size) => {
       // "Practise these tiles": practice on that board with weak-tile focus on.
       this.applySettings({ practice: { ...this.save.settings.practice, size: size as PracticeConfig['size'], focus: true } });
@@ -222,8 +206,8 @@ export class Game {
       change: (p) => {
         this.applySettings({ practice: p });
         if (this.screen === 'menu') {
-          if (this.mode === 'practice') this.setBoardSize(p.size);
           this.home.render();
+          if (this.shell.current === 'modes') this.modesPage.render();
         }
       },
       start: () => {
@@ -234,11 +218,15 @@ export class Game {
     this.inbox = new InboxSheet(this.save);
     this.inbox.sheet.onClose = () => this.home.render();
     this.toasts = new Toasts();
-    this.chapterOverlay = new ChapterOverlay();
     this.pause = this.buildPauseSheet();
     this.devOverlay = new DevOverlay(this.loop.perf, () => {
       const r = this.renderer;
-      return `${r.backendName} · ${Math.round(r.width * r.resolution)}×${Math.round(r.height * r.resolution)}`;
+      const mem = (performance as unknown as { memory?: { usedJSHeapSize: number } }).memory;
+      return (
+        `${r.backendName} · ${Math.round(r.width * r.resolution)}×${Math.round(r.height * r.resolution)}\n` +
+        `init ${this.initMs.toFixed(0)} ms · play() ${this.playMs.toFixed(1)} ms` +
+        (mem ? `\nheap ${(mem.usedJSHeapSize / 1048576).toFixed(1)} MB` : '')
+      );
     });
 
     ui.append(
@@ -251,16 +239,15 @@ export class Game {
       this.settings.sheet.el,
       this.pause.el,
       this.toasts.el,
-      this.chapterOverlay.el,
       this.devOverlay.el,
     );
     applyI18n(document);
-    this.devOverlay.setVisible(st.showFps);
+    this.devOverlay.setVisible(st.showFps && DEV_MODE);
     this.applyMotion();
     this.audio.setPack(st.soundPack);
     this.audio.setVolume(st.volume);
     this.hud.assist = st.assist;
-    this.applyChapter();
+    this.applyQuality();
     document.documentElement.classList.toggle('text-large', st.textSize === 'large');
     this.installer.onChange = () => this.refreshInstall();
     this.refreshInstall();
@@ -269,17 +256,19 @@ export class Game {
     this.installLifecycle();
     this.installKeyboard();
     Sheet.onToggle = (open) => this.audio.whoosh(open);
-    this.home.scroller.addEventListener('scroll', () => this.placeHomeGrid(), { passive: true });
     this.layout();
 
     this.loop.add((dt, time) => this.frame(dt, time));
     this.loop.start();
 
     this.shell.show();
+    this.setGridVisible(false);
+    this.menuLight();
     this.home.enter();
     this.grid.setInput(false);
     this.lighting.setEnergy(1);
     this.updateTabDots();
+    this.initMs = performance.now() - t0;
   }
 
   // ----------------------------------------------------------------------------------
@@ -287,8 +276,13 @@ export class Game {
   // ----------------------------------------------------------------------------------
 
   private frame(dt: number, time: number): void {
-    this.home.update(dt);
-    if (this.screen !== 'menu') this.grid.setCamera(this.camera.x, this.camera.y);
+    const inGame = this.screen !== 'menu';
+    if (inGame) this.grid.setCamera(this.camera.x, this.camera.y);
+    // Static screens: nothing moves and the board is hidden, so only redraw when asked to.
+    if (!inGame && !this.particles.activeCount && this.forceRenderFrames <= 0 && !this.lighting.isAnimating) {
+      this.autoQuality();
+      return;
+    }
     this.lighting.update(time);
     const gridChanged = this.grid.update();
     const particles = this.particles.activeCount > 0;
@@ -369,7 +363,6 @@ export class Game {
       finish: st.finish,
     });
     this.lighting.setScene(th.scene);
-    if (this.save) this.applyChapterTint();
     this.renderer.setBackground(parseInt(th.css.bg.slice(1), 16));
     for (const tile of this.grid.tiles) tile.restyle();
     if (rebuild) this.layout();
@@ -380,7 +373,6 @@ export class Game {
     const reduced = st.reduceMotion;
     this.fx = INTENSITY_SCALE[st.intensity] * (this.autoReduced ? 0.5 : 1) * (reduced ? 0.6 : 1);
     MOTION.shake = reduced ? 0 : 1;
-    this.home.motionScale = reduced ? 0 : st.intensity === 'low' ? 0.5 : 1;
     if (reduced) this.grid.setCamera(0, 0);
     this.lighting.flashGain = reduced ? 0.5 : st.intensity === 'high' ? 1.15 : st.intensity === 'low' ? 0.6 : 1;
     document.documentElement.classList.toggle('reduce-motion', reduced);
@@ -399,10 +391,6 @@ export class Game {
     return { x: r.left, y: r.top, w: r.width, h: r.height };
   }
 
-  private activeSlot(): HTMLElement {
-    return this.screen === 'menu' ? this.home.slot : this.hud.slot;
-  }
-
   private queueLayout = (): void => {
     if (this.layoutQueued) return;
     this.layoutQueued = true;
@@ -417,25 +405,13 @@ export class Game {
     const hgt = this.host.clientHeight;
     this.renderer.resize(w, hgt);
     this.lighting.resize(w, hgt);
-    // Tile textures are rasterised for the larger of the two boards, so the board is
-    // pixel-sharp in play and only ever downscaled (with mipmaps) on the dashboard.
     const game = this.slotRect(this.hud.slot);
-    const menu = this.slotRect(this.home.slot);
-    const box = Math.max(Math.min(game.w, game.h), Math.min(menu.w, menu.h), 120);
+    const box = Math.max(Math.min(game.w, game.h), 120);
     this.grid.build(GridManager.cellFor(box, this.grid.cols), this.renderer.resolution);
-    const active = this.slotRect(this.activeSlot());
-    this.grid.place(active);
-    this.focusLight(active);
+    this.grid.place(game);
+    if (this.screen === 'menu') this.menuLight();
+    else this.focusLight(game, true);
     this.forceRenderFrames = 2;
-  }
-
-  /** Keep the board glued to the hero card while the dashboard scrolls. */
-  private placeHomeGrid(): void {
-    if (this.screen !== 'menu' || this.grid.isMoving) return;
-    const r = this.slotRect(this.home.slot);
-    this.grid.place(r);
-    this.focusLight(r, true);
-    this.forceRenderFrames = 1;
   }
 
   /** Switch the real board to `n` tiles per side (rebuilds the tile layout instantly). */
@@ -460,6 +436,12 @@ export class Game {
     if (this.screen === 'menu') this.home.render();
   }
 
+  /** Menu screens: a soft glow from the top-right corner, like the reference artwork. */
+  private menuLight(): void {
+    const w = this.host.clientWidth;
+    this.lighting.setFocus(w * 0.82, this.host.clientHeight * 0.12, w * 0.85, true);
+  }
+
   private focusLight(r: Rect, instant = false): void {
     this.lighting.setFocus(r.x + r.w / 2, r.y + r.h / 2, Math.min(r.w, r.h) * 0.85, instant);
   }
@@ -477,39 +459,31 @@ export class Game {
     this.transitionUntil = performance.now() + this.transition * 1000 + 500;
   }
 
-  /** The board is only shown on the Home tab and in the game. */
+  /** The board exists only in play: shown at once (no slide, no fade-in), hidden on every tab. */
   private setGridVisible(on: boolean): void {
-    if (on === this.gridVisible) return;
-    this.gridVisible = on;
     gsap.killTweensOf(this.grid.root, 'alpha');
-    if (on) this.grid.root.visible = true;
-    gsap.to(this.grid.root, {
-      alpha: on ? 1 : 0,
-      duration: 0.25,
-      ease: SETTLE,
-      onUpdate: () => (this.forceRenderFrames = 1),
-      onComplete: () => {
-        if (!on) this.grid.root.visible = false;
-      },
-    });
+    this.grid.root.alpha = 1;
+    this.grid.root.visible = on;
+    this.forceRenderFrames = 2;
   }
 
   private onTab(tab: TabId, prev: TabId): void {
     this.audio.uiTap();
-    if (tab === 'home') {
-      this.home.enter();
-      this.setGridVisible(true);
-      requestAnimationFrame(() => this.placeHomeGrid());
-    } else {
-      if (prev === 'home') this.home.leave();
-      this.setGridVisible(false);
-    }
+    if (tab === 'home') this.home.enter();
     this.lighting.setEnergy(tab === 'home' ? 1 : 0.6);
+    this.forceRenderFrames = 2;
+    void prev;
   }
 
   // ----------------------------------------------------------------------------------
   // Flow
   // ----------------------------------------------------------------------------------
+
+  private openModeInfo(m: ModeId): void {
+    this.audio.uiTap();
+    if (m === 'practice') this.practiceSheet.open();
+    else this.modeSheet.open(m);
+  }
 
   private selectMode(m: ModeId): void {
     if (m === this.mode) return;
@@ -528,6 +502,7 @@ export class Game {
 
   private play(m: ModeId, resume: SavedRun | null = null): void {
     if (this.screen !== 'menu') return;
+    const t0 = performance.now();
     if (this.mode !== m) {
       this.mode = m;
       this.save.updateSettings({ mode: m });
@@ -538,7 +513,6 @@ export class Game {
     this.haptics.tap();
     for (const s of [this.settings.sheet, this.modeSheet.sheet, this.inbox.sheet]) s.hide();
     if (this.shell.current !== 'home') this.shell.go('home');
-    this.home.leave();
     this.shell.hide();
     this.setGridVisible(true);
     this.grid.resetAll();
@@ -565,6 +539,7 @@ export class Game {
     this.audio.gameStart();
     this.ambient(true);
     this.controller.start(m, 0.5, resume);
+    this.playMs = performance.now() - t0;
   }
 
   private replay(): void {
@@ -609,8 +584,9 @@ export class Game {
     this.screen = 'menu';
     this.setBoardSize(this.mode === 'practice' ? this.save.settings.practice.size : 4);
     this.shell.show();
+    this.setGridVisible(false);
+    this.menuLight();
     this.home.enter();
-    this.moveGridTo(this.home.slot);
     this.grid.setInput(false);
     this.lighting.setEnergy(1);
     this.updateTabDots();
@@ -654,7 +630,6 @@ export class Game {
   private installKeyboard(): void {
     window.addEventListener('keydown', (e) => {
       if (e.defaultPrevented || e.altKey || e.metaKey || e.ctrlKey) return;
-      if (this.chapterOverlay.isOpen) return;
       if (e.key === 'Escape') {
         if (this.screen === 'game') {
           e.preventDefault();
@@ -838,56 +813,29 @@ export class Game {
     this.lighting.setStreak(0);
     this.result.show(run, rec, this.save.modeStats(run.mode), prog, xpBefore);
     this.celebrate(prog.events);
-    // A new chapter: a rare, celebratory screen with its glass medallion.
-    const reached = this.chapterReached;
-    if (reached > this.save.profile.chapterSeen) {
-      this.save.markChapterSeen(reached);
-      // Follow the newest light automatically unless the player pinned an older one.
-      if (this.save.settings.chapter === 0) this.applyChapter();
-      gsap.delayedCall(1.6, () => {
-        if (this.screen !== 'result') return;
-        this.audio.levelUp(4);
-        this.haptics.levelUp();
-        this.chapterOverlay.show(chapterDef(reached));
-      });
-    }
   }
 
   // ----------------------------------------------------------------------------------
   // Chapters, ambient, feel
   // ----------------------------------------------------------------------------------
 
-  /** Highest chapter unlocked by cleared rounds. */
-  get chapterReached(): number {
-    return chapterFor(this.save.profile.rounds);
-  }
-
-  /** Chapter whose light is shown: the player's pick, else the newest one. */
-  get chapterActive(): number {
-    const pick = this.save.settings.chapter;
-    return pick > 0 ? pick : this.chapterReached;
-  }
-
+  /** Accent colour of the board effects (the brand mint). */
   get chapterColor(): number {
-    return chapterDef(this.chapterActive).color;
+    return 0x55f2c2;
   }
 
-  private applyChapterTint(): void {
-    const c = chapterDef(this.chapterActive);
-    // Chapter 1 is the brand mint: the theme's own light stays untouched there.
-    this.lighting.setTint(c.id === 1 ? null : rgbArr(c.color), 0.6);
-    document.documentElement.style.setProperty('--chapter', `#${c.color.toString(16).padStart(6, '0')}`);
-  }
-
-  private applyChapter(): void {
-    this.applyChapterTint();
+  /** Graphics quality drives CSS effects too: blur / grain / shadows scale with it. */
+  private applyQuality(): void {
+    const q = this.save.settings.quality;
+    const cls = document.documentElement.classList;
+    for (const k of ['auto', 'high', 'balanced', 'low']) cls.toggle(`q-${k}`, k === q);
     this.forceRenderFrames = 2;
   }
 
   /** Ambient drone while playing (off with sound, the setting, or reduced motion). */
   private ambient(on: boolean): void {
     const st = this.save.settings;
-    this.audio.setAmbient(on && st.music && !st.reduceMotion, this.chapterActive);
+    this.audio.setAmbient(on && st.music && !st.reduceMotion, 1);
   }
 
   /** Level complete: the board tilts up a few degrees and settles back. */
@@ -940,6 +888,7 @@ export class Game {
     }
     if (patch.quality !== undefined) {
       this.renderer.setQuality(patch.quality);
+      this.applyQuality();
       this.loop.perf.reset();
       this.applyMotion();
       this.layout();
@@ -950,17 +899,13 @@ export class Game {
       if (this.screen === 'menu') this.home.render();
     }
     if (patch.intensity !== undefined || patch.reduceMotion !== undefined) this.applyMotion();
-    if (patch.showFps !== undefined) this.devOverlay.setVisible(patch.showFps);
+    if (patch.showFps !== undefined) this.devOverlay.setVisible(patch.showFps && DEV_MODE);
     if (patch.slowReplay !== undefined) this.controller.slowReplay = patch.slowReplay;
     if (patch.volume !== undefined) this.audio.setVolume(patch.volume);
     if (patch.music !== undefined || patch.reduceMotion !== undefined || patch.sound !== undefined) this.ambient(this.screen === 'game');
     if (patch.assist !== undefined) {
       this.controller.assist = patch.assist;
       this.hud.assist = patch.assist;
-    }
-    if (patch.chapter !== undefined) {
-      this.applyChapter();
-      this.ambient(this.screen === 'game');
     }
     if (patch.textSize !== undefined) {
       document.documentElement.classList.toggle('text-large', patch.textSize === 'large');

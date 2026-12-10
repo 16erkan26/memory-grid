@@ -53,6 +53,7 @@ const ICONS: Record<string, string> = {
   check: 'M5 12.5l4.5 4.5L19 7.5',
   lock: 'M7 11V8a5 5 0 0 1 10 0v3M6 11h12v9H6v-9Z',
   chevron: 'M9.5 6l6 6-6 6',
+  arrow: 'M5 12h14M13.5 6.5 19 12l-5.5 5.5',
   back: 'M14.5 6l-6 6 6 6',
   reverse: 'M7 7h11M7 7l3-3M7 7l3 3M17 17H6M17 17l-3-3M17 17l-3 3',
   timer: 'M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16ZM12 9v4l2.5 2M9.5 2.5h5',

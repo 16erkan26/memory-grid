@@ -26,6 +26,10 @@ const header = `<!--
      open from the start); new "Modlar" tab next to Home. Saves of removed modes are kept untouched.
    - v4: renamed ZIHIN OYUNLARI; animated 3 s splash artwork; board no longer slides down when a game
      starts; chapter cards selectable without gating; lighter glass (blur only on panels) for speed.
+   - v5: home redesigned from the reference image (greeting + XP, daily summary, game-mode carousel,
+     missions, quick links, floating 5-tab bar); no board on the home screen; training centre (Modlar tab)
+     with categories and the practice area; chapters UI removed; quality levels Auto / High / Balanced /
+     Performance; developer FPS panel only with ?dev; static screens render nothing per frame.
    - Audio: limiter after the bus compressor, master volume, 55 Hz ambient drone with chapter layers,
      noise + sub-thump mistake, whoosh on sheets; iOS best-effort haptic thump (no Vibration API there).
    - Accessibility: full keyboard play (arrows, Enter / Space, Esc), colour-blind assist marks,

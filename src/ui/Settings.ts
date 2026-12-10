@@ -1,3 +1,4 @@
+import { DEV_MODE } from '../core/devMode';
 import type { Quality } from '../core/Renderer';
 import type { Effect, Finish, Intensity, Lang, Settings as SettingsData, TextSize } from '../storage/SaveManager';
 import type { InstallState } from './pages/HomePage';
@@ -174,7 +175,7 @@ export class SettingsPanel {
         'div',
         { class: 'set-group' },
         segmented<Lang>('lang', 'language', [['tr', '@Türkçe'], ['en', '@English']], (v) => this.actions.change({ lang: v })),
-        segmented<Quality>('quality', 'quality', [['auto', 'qAuto'], ['high', 'qHigh'], ['low', 'qLow']], (v) => this.actions.change({ quality: v })),
+        segmented<Quality>('quality', 'quality', [['auto', 'qAuto'], ['high', 'qHigh'], ['balanced', 'qBalanced'], ['low', 'qLow']], (v) => this.actions.change({ quality: v })),
         this.installRow,
       ),
     );
@@ -222,9 +223,8 @@ export class SettingsPanel {
         h('p', { class: 'set-text', 'data-i18n': 'aboutText' }),
         h('p', { class: 'about-version' }, h('span', { 'data-i18n': 'versionLabel' }), h('b', {}, ` v${APP_VERSION}`)),
       ),
-      h('p', { class: 'set-heading', 'data-i18n': 'developer' }),
-      h('div', { class: 'set-group' }, toggle('showFps', 'fpsOverlay'), devList),
     );
+    if (DEV_MODE) body.append(h('p', { class: 'set-heading', 'data-i18n': 'developer' }), h('div', { class: 'set-group' }, toggle('showFps', 'fpsOverlay'), devList));
     if (!actions.storageAvailable) body.appendChild(h('p', { class: 'set-note', 'data-i18n': 'storageOff' }));
 
     this.sheet.onClose = () => this.stopDev();

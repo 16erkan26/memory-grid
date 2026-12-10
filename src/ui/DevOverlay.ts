@@ -25,7 +25,8 @@ export class DevOverlay {
     const p = this.perf;
     this.el.textContent =
       `${p.instantFps.toFixed(0).padStart(3)} fps  avg ${p.averageFps.toFixed(1)}\n` +
-      `${p.averageMs.toFixed(2)} ms  worst ${p.worstMs.toFixed(1)}  ${p.refreshHz}Hz\n` +
+      `${p.averageMs.toFixed(2)} ms  worst ${p.worstMs.toFixed(1)} (min ${(p.worstMs ? 1000 / p.worstMs : 0).toFixed(0)} fps)  ${p.refreshHz}Hz\n` +
+      `long frames ${p.longFrames}  renders/s ${p.rendersPerSec.toFixed(0)}\n` +
       this.extra();
   }
 }

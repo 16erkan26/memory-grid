@@ -86,6 +86,19 @@ seviye atlamada kısa bir melodi çalar.
   adımlarını gösterir.
 - Android'de geri tuşu: oyun sırasında duraklatma ekranını açar, açık pencereyi kapatır.
 
+## v5.0.0 — yeni ana sayfa
+
+- Ana sayfa referans görsele göre yeniden tasarlandı: üst çubuk, oyuncu ve XP, günlük özet, **Oyun Modları**
+  kaydırmalı şeridi, Bugünün Görevleri, hızlı erişim (İstatistik, Başarımlar, Rekorlar, Ödüller) ve yüzen 5 sekmeli alt çubuk.
+- Ana sayfadaki büyük 4×4 ızgara kaldırıldı; ızgara yalnızca oyun içinde var. Ana sayfa artık sabit olduğu için
+  kare başına hiçbir şey çizilmiyor.
+- **Bölümler** arayüzü, bölüm kutlama ekranı ve ilgili kod kaldırıldı. Kayıtlardaki `rounds` / `chapter` alanları
+  geriye dönük uyumluluk için olduğu gibi saklanıyor.
+- **Modlar** sekmesi artık Antrenman Merkezi: modlar kategorilere ayrılmış, Antrenman Alanı (2×2–6×6, hız, sıra uzunluğu) burada.
+- Grafik kalitesi: Otomatik / Yüksek / Dengeli / Performans. Performans modunda bulanıklık ve gölgeler kapanır.
+- Geliştirici FPS paneli yalnızca adres çubuğuna `?dev` eklenince görünür.
+- Kullanılmayan CSS kuralları, çeviri anahtarları ve eski ana sayfa kodu temizlendi.
+
 ## v4.0.0
 
 - Oyunun adı **Zihin Oyunları** oldu.

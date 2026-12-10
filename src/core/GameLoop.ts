@@ -30,6 +30,8 @@ export class PerfMonitor {
   averageMs = 0;
   /** Worst frame in ms over the window. */
   worstMs = 0;
+  /** Frames longer than twice the refresh interval since the last reset (stutters). */
+  longFrames = 0;
   /** Estimated display refresh rate (rounded to common refresh rates). */
   refreshHz = 60;
   /** Frames actually rendered per second (lower than FPS while the scene is static). */
@@ -55,6 +57,7 @@ export class PerfMonitor {
     this.sum += ms;
     this.index = (this.index + 1) % SAMPLE_COUNT;
 
+    if (ms > 2000 / this.refreshHz) this.longFrames++;
     this.frameMs = ms;
     this.instantFps = 1000 / ms;
     this.averageMs = this.sum / this.count;
@@ -88,6 +91,7 @@ export class PerfMonitor {
     this.index = 0;
     this.count = 0;
     this.sum = 0;
+    this.longFrames = 0;
   }
 }
 

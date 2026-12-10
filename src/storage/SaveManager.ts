@@ -2,7 +2,6 @@ import { MAX_LIVES, type RunSummary, type SavedRun } from '../game/GameState';
 import type { Quality } from '../core/Renderer';
 import { dayKey, defaultPractice, GRID_SIZES, isModeId, MODE_ORDER, MODES, practiceMaxLength, type GridSize, type ModeId, type PracticeConfig } from '../config/modes';
 import { isThemeId, type ThemeId } from '../config/themes';
-import { chapterFor } from '../config/chapters';
 import type { SoundPack } from '../audio/AudioManager';
 
 export type Lang = 'tr' | 'en';
@@ -266,7 +265,7 @@ function parseProfile(p: Record<string, unknown>, modes: Record<ModeId, ModeStat
     const byDay = Object.values(activity).reduce((a, d) => a + d.lc, 0);
     rounds = Math.max(byMode, byDay);
   }
-  const seen = has ? Math.max(1, Math.min(5, Math.floor(num(p.chapterSeen, 1)))) : chapterFor(rounds);
+  const seen = has ? Math.max(1, Math.min(5, Math.floor(num(p.chapterSeen, 1)))) : 1;
   return { name: str(p.name, '', 18), xp: num(p.xp), rounds, chapterSeen: seen };
 }
 
@@ -645,7 +644,7 @@ export class SaveManager {
       settings: {
         sound: bool(st.sound, ds.sound),
         haptics: bool(st.haptics, ds.haptics),
-        quality: oneOf(st.quality, ['auto', 'high', 'low'] as const, ds.quality),
+        quality: oneOf(st.quality, ['auto', 'high', 'balanced', 'low'] as const, ds.quality),
         showFps: bool(st.showFps, ds.showFps),
         lang: oneOf(st.lang, ['tr', 'en'] as const, ds.lang),
         theme: isThemeId(st.theme) ? st.theme : ds.theme,
