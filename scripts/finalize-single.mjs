@@ -44,6 +44,8 @@ const header = `<!--
      toggling), choice saved just after the strip rests, audio graph built before the first touch.
    - v11: opaque status bar (iOS 26 home-screen apps ended short with black-translucent); sheets
      anchored again and ending above the tab bar, which stays usable and closes them.
+   - v12: Android: Back closes an open menu sheet instead of leaving the app; system bar colour
+     matches the background; layouts fit 320-399 px phones (header, summary, tab labels).
    - Audio: limiter after the bus compressor, master volume, 55 Hz ambient drone with chapter layers,
      noise + sub-thump mistake, whoosh on sheets; iOS best-effort haptic thump (no Vibration API there).
    - Accessibility: full keyboard play (arrows, Enter / Space, Esc), colour-blind assist marks,

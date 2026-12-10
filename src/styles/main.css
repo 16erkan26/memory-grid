@@ -3765,3 +3765,54 @@ body {
     transform: translate(-50%, 0);
   }
 }
+
+/* Phones under 400 px: the three summary cells need tighter spacing to fit their labels. */
+@media (max-width: 399px) {
+  .summary-cell {
+    gap: 5px;
+    padding: 2px 6px;
+  }
+  .summary-icon svg {
+    width: 22px;
+    height: 22px;
+  }
+  .summary-text small {
+    font-size: calc(10px * var(--fs));
+  }
+}
+/* Narrow phones (320–359 px, or large text): tighter header, summary and tab labels. */
+@media (max-width: 359px) {
+  .appbar-actions {
+    gap: 5px;
+  }
+  .appbar-actions .icon-btn {
+    width: 34px;
+    height: 34px;
+  }
+  .appbar-actions .chip {
+    height: 30px;
+    padding-inline: 8px;
+  }
+  .logo {
+    gap: 7px;
+  }
+  .logo-text {
+    font-size: calc(14px * var(--fs));
+  }
+  .summary-icon svg {
+    width: 20px;
+    height: 20px;
+  }
+  .summary-text small {
+    font-size: calc(10px * var(--fs));
+    line-height: 1.15;
+    white-space: normal;
+  }
+  .summary-text strong {
+    font-size: calc(13.5px * var(--fs));
+  }
+  .tab {
+    font-size: calc(10px * var(--fs));
+    white-space: nowrap;
+  }
+}

@@ -86,6 +86,13 @@ seviye atlamada kısa bir melodi çalar.
   adımlarını gösterir.
 - Android'de geri tuşu: oyun sırasında duraklatma ekranını açar, açık pencereyi kapatır.
 
+## v12.0.0
+
+- Android: menüde bir pencere (Ayarlar vb.) açıkken telefonun Geri tuşu artık pencereyi kapatıyor,
+  uygulamadan çıkmıyor (oyunda zaten duraklatma açıyordu). Sistem çubuğu rengi arka planla aynı.
+- Dar ekranlar (320–399 px): üst çubuk, günlük özet ve sekme adları sığıyor; "Günlük Hedef"
+  yazısı artık ayraca binmiyor.
+
 ## v11.0.0
 
 - iPhone ana ekran uygulamasında alttaki siyah şerit: durum çubuğu opak yapıldı (yarı saydam durum

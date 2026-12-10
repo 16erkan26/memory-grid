@@ -259,7 +259,10 @@ export class Game {
     // --- Layout & lifecycle --------------------------------------------------------
     this.installLifecycle();
     this.installKeyboard();
-    Sheet.onToggle = (open) => this.audio.whoosh(open);
+    Sheet.onToggle = (open) => {
+      this.audio.whoosh(open);
+      this.sheetHistory(open);
+    };
     this.layout();
 
     this.loop.add((dt, time) => this.frame(dt, time));
@@ -618,6 +621,28 @@ export class Game {
    * Android back button / browser back: during a game it pauses instead of leaving the
    * page; on the result screen it returns to the menu.
    */
+  /**
+   * Android back button on menus: an open sheet gets its own history entry, so Back closes
+   * the sheet instead of leaving the app. A sheet closed from the UI drops that entry again.
+   */
+  private sheetHistory(open: boolean): void {
+    if (this.screen !== 'menu') return;
+    const menuSheets = [this.settings.sheet, this.modeSheet.sheet, this.practiceSheet.sheet, this.inbox.sheet];
+    try {
+      if (open) {
+        if (history.state?.mg !== 'sheet') history.pushState({ mg: 'sheet' }, '');
+        return;
+      }
+      // Wait a tick: the close may be part of starting a game (which pushes its own entry)
+      // or of switching to another sheet.
+      window.setTimeout(() => {
+        if (this.screen === 'menu' && history.state?.mg === 'sheet' && !menuSheets.some((sh) => sh.isOpen)) history.back();
+      }, 0);
+    } catch {
+      /* history unavailable (file://) */
+    }
+  }
+
   private pushGameHistory(): void {
     try {
       if (history.state?.mg !== 'game') history.pushState({ mg: 'game' }, '');
