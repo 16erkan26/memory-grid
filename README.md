@@ -86,6 +86,15 @@ seviye atlamada kısa bir melodi çalar.
   adımlarını gösterir.
 - Android'de geri tuşu: oyun sırasında duraklatma ekranını açar, açık pencereyi kapatır.
 
+## v9.0.0
+
+- Mod şeridi tarayıcı kaydırmasından ayrıldı: kartlar parmağı aynı karede izliyor, bırakınca hız
+  korunarak yaylı (geri sekmeyen) bir hareketle karta oturuyor. Seçili kartın mint çerçevesi, parlaması
+  ve oynat düğmesi kaydırırken yumuşakça geçiyor. Normal kaydırma 1 kart, hızlı fiske 3 karta kadar.
+- iPhone ana ekran uygulamasında alttaki boş şerit: uygulama ekranın gerçek yüksekliğine göre boyutlanıyor.
+- Üst çubuk durum çubuğundan biraz aşağı alındı; ortadaki kartın parlaması artık kesilmiyor.
+- Renkler daha canlı (nane yeşili, paneller, altın, mavi).
+
 ## v8.0.0
 
 - Oyun Modları şeridi yeniden kuruldu: kartlar opak ve eşit boyda; yazı kırpılması ve kartların

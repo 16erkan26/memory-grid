@@ -38,12 +38,7 @@ export class HomePage {
   private readonly missions: HTMLElement;
   private mode: ModeId = 'classic';
   private cards: HTMLElement[] = [];
-  private slots: HTMLElement[] = [];
   private centred = -1;
-  private raf = 0;
-  private settle = 0;
-  private dragging = false;
-  private touching = false;
 
   constructor(
     private readonly save: SaveManager,
@@ -92,27 +87,7 @@ export class HomePage {
     // --- Modes -----------------------------------------------------------------------
     this.carousel = h('div', { class: 'carousel', role: 'listbox', tabindex: '0', 'data-i18n-label': 'modes' });
     this.dots = h('div', { class: 'carousel-dots', 'aria-hidden': 'true' });
-    this.carousel.addEventListener('scroll', this.onScroll, { passive: true });
-    // Never jump the strip under a finger: the silent re-centre waits until the touch ends.
-    this.carousel.addEventListener('touchstart', () => (this.touching = true), { passive: true });
-    const lift = (): void => {
-      this.touching = false;
-      this.onScroll();
-    };
-    this.carousel.addEventListener('touchend', lift, { passive: true });
-    this.carousel.addEventListener('touchcancel', lift, { passive: true });
-    this.carousel.addEventListener('keydown', (e) => {
-      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-      e.preventDefault();
-      const next = this.centred + (e.key === 'ArrowRight' ? 1 : -1);
-      this.centreCard(next);
-      this.cards[next]?.focus({ preventScroll: true });
-    });
-    this.enableMouseDrag();
-    window.addEventListener('resize', () => requestAnimationFrame(() => {
-      this.measure();
-      this.applyDepth();
-    }));
+    this.wireCarousel();
     const allModes = h('button', { class: 'link-btn', type: 'button' }, h('span', { 'data-i18n': 'allModes' }), icon('arrow', 16));
     onPress(allModes, () => actions.goTab('modes'));
     const modesHead = h('div', { class: 'section-head' }, h('h2', { class: 'section-title with-icon' }, icon('grid', 20), h('span', { 'data-i18n': 'modes' })), allModes);
@@ -160,7 +135,7 @@ export class HomePage {
     const changed = m !== this.mode;
     this.mode = m;
     this.render();
-    if (changed) this.centreSelected(false);
+    if (changed && !this.anim && !this.drag) this.centreSelected();
   }
 
   get selectedMode(): ModeId {
@@ -213,63 +188,295 @@ export class HomePage {
   // --------------------------------------------------------------------------------------
 
   /**
-   * The strip is endless: the 12 modes are laid out three times and, once a swipe has
-   * settled, the scroll position jumps silently to the same card in the middle copy (every
-   * copy looks identical, so the jump is invisible). There is always a card on both sides.
+   * The strip is driven by its own motion, not by native scrolling: `pos` is a real number
+   * (which card sits in the middle, fractions while moving). The finger moves `pos` directly,
+   * every card is placed from `pos` in the same frame (no scroll-event lag), and on release a
+   * critically damped spring carries the finger's speed into the nearest card, so the motion
+   * never stops between two cards and never jumps. The strip is endless: a card's distance is
+   * taken around the ring of modes, so there are always cards on both sides.
    */
-  private static readonly COPIES = 3;
+  private pos = 0;
+  private pitchPx = 140;
+  private frame = 0;
+  private anim: { from: number; to: number; v0: number; t0: number } | null = null;
+  private drag: { id: number; x0: number; y0: number; pos0: number; live: boolean; samples: Array<[number, number]> } | null = null;
+  private clickBlockUntil = 0;
+  private zCache: number[] = [];
+  private farCache: boolean[] = [];
+  private wheelTimer = 0;
+
+  /** Depth stops by distance from the middle (in cards); values between stops interpolate. */
+  private static readonly POS = [0, 0.8, 1.2, 1.5, 1.7]; // visual offset, in card widths
+  private static readonly SCALE = [1, 0.8, 0.64, 0.52, 0.45];
+  private static readonly TURN = [0, 34, 46, 52, 56]; // degrees, outer edge recedes
+  private static readonly SHADE = [0, 0.22, 0.5, 0.7, 0.85]; // darkening layer
+  /** Spring stiffness (1/ms): settles in ~350 ms, never overshoots. */
+  private static readonly OMEGA = 0.017;
 
   private buildCarousel(): void {
-    const n = MODE_ORDER.length;
-    this.cards = [];
-    for (let c = 0; c < HomePage.COPIES; c++) {
-      MODE_ORDER.forEach((m, mi) => {
-        const k = c * n + mi;
-        const card = h(
-          'div',
-          { class: 'mode-tile', role: 'option', tabindex: c === 1 ? '0' : '-1', 'data-mode': m },
-          h('span', { class: 'tile-icon' }, icon(MODE_ICON[m], 40)),
-          // The daily mode's full name runs to three lines on a card; the strip uses its short form.
-          h('span', { class: 'tile-name' }, m === 'daily' ? t('dailyShort') : modeName(m)),
-          h('span', { class: 'tile-sub' }),
-          h('button', { class: 'tile-play', type: 'button', tabindex: c === 1 ? '0' : '-1', 'aria-label': `${t('play')}: ${modeName(m)}` }, icon('play', 22)),
-          h('span', { class: 'tile-shade', 'aria-hidden': 'true' }),
-        );
-        if (c !== 1) card.setAttribute('aria-hidden', 'true');
-        const playBtn = card.querySelector('.tile-play') as HTMLElement;
-        onPress(playBtn, (e) => {
-          e.stopPropagation();
-          if (this.centred !== k) return this.centreCard(k);
-          this.actions.selectMode(m);
-          if (this.save.run(m)) this.actions.continueRun(m);
-          else this.actions.play(m);
-        });
-        const activate = (): void => {
-          if (this.centred !== k) this.centreCard(k);
-          else this.actions.openModeInfo(m);
-        };
-        onPress(card, activate);
-        card.addEventListener('keydown', (e) => {
-          if (e.target !== card || (e.key !== 'Enter' && e.key !== ' ')) return;
-          e.preventDefault();
-          activate();
-        });
-        this.cards.push(card);
+    this.cards = MODE_ORDER.map((m, i) => {
+      const card = h(
+        'div',
+        { class: 'mode-tile', role: 'option', tabindex: '0', 'data-mode': m },
+        h('span', { class: 'tile-glow', 'aria-hidden': 'true' }),
+        h('span', { class: 'tile-icon' }, icon(MODE_ICON[m], 40)),
+        // The daily mode's full name runs to three lines on a card; the strip uses its short form.
+        h('span', { class: 'tile-name' }, m === 'daily' ? t('dailyShort') : modeName(m)),
+        h('span', { class: 'tile-sub' }),
+        h('button', { class: 'tile-play', type: 'button', 'aria-label': `${t('play')}: ${modeName(m)}` }, icon('play', 22)),
+        h('span', { class: 'tile-shade', 'aria-hidden': 'true' }),
+      );
+      const playBtn = card.querySelector('.tile-play') as HTMLElement;
+      onPress(playBtn, (e) => {
+        e.stopPropagation();
+        if (this.centred !== i) return this.goTo(i);
+        this.actions.selectMode(m);
+        if (this.save.run(m)) this.actions.continueRun(m);
+        else this.actions.play(m);
       });
-    }
-    // Snap points live on plain slots: the depth transform is on the card inside, so it can
-    // never move the snap position (transformed boxes would shift where the strip stops).
-    this.slots = this.cards.map((c) => h('div', { class: 'mode-slot' }, c));
-    this.carousel.replaceChildren(...this.slots);
+      const activate = (): void => {
+        if (this.centred !== i) this.goTo(i);
+        else this.actions.openModeInfo(m);
+      };
+      onPress(card, activate);
+      card.addEventListener('keydown', (e) => {
+        if (e.target !== card || (e.key !== 'Enter' && e.key !== ' ')) return;
+        e.preventDefault();
+        activate();
+      });
+      return card;
+    });
+    this.carousel.replaceChildren(...this.cards);
     this.dots.replaceChildren(...MODE_ORDER.map(() => h('i')));
   }
 
-  /** Per-card sub-lines and the selected state (no DOM rebuild, so scroll position is kept). */
+  private wireCarousel(): void {
+    const el = this.carousel;
+    el.addEventListener('pointerdown', this.onDown);
+    el.addEventListener('pointermove', this.onMove);
+    el.addEventListener('pointerup', this.onUp);
+    el.addEventListener('pointercancel', this.onUp);
+    // A drag ends with a click on whatever was under the finger: swallow it.
+    el.addEventListener(
+      'click',
+      (e) => {
+        if (performance.now() < this.clickBlockUntil) {
+          e.stopPropagation();
+          e.preventDefault();
+        }
+      },
+      { capture: true },
+    );
+    el.addEventListener('keydown', (e) => {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      e.preventDefault();
+      const base = this.anim ? this.anim.to : Math.round(this.pos);
+      this.animateTo(base + (e.key === 'ArrowRight' ? 1 : -1), 0);
+    });
+    // Trackpads / horizontal wheels move the strip; vertical wheel still scrolls the page.
+    el.addEventListener(
+      'wheel',
+      (e) => {
+        if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
+        e.preventDefault();
+        this.anim = null;
+        this.pos += e.deltaX / this.pitchPx;
+        this.schedule();
+        window.clearTimeout(this.wheelTimer);
+        this.wheelTimer = window.setTimeout(() => this.animateTo(Math.round(this.pos), 0), 90);
+      },
+      { passive: false },
+    );
+    window.addEventListener('resize', () => requestAnimationFrame(() => {
+      this.measure();
+      this.place();
+    }));
+  }
+
+  private readonly onDown = (e: PointerEvent): void => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (this.drag) return;
+    // Catch the strip where it is: a moving strip stops under the finger.
+    const wasMoving = !!this.anim;
+    this.anim = null;
+    this.drag = { id: e.pointerId, x0: e.clientX, y0: e.clientY, pos0: this.pos, live: false, samples: [[e.timeStamp, e.clientX]] };
+    if (wasMoving) this.clickBlockUntil = performance.now() + 600;
+  };
+
+  private readonly onMove = (e: PointerEvent): void => {
+    const d = this.drag;
+    if (!d || e.pointerId !== d.id) return;
+    const dx = e.clientX - d.x0;
+    if (!d.live) {
+      const dy = e.clientY - d.y0;
+      if (Math.abs(dx) < 6 || Math.abs(dx) < Math.abs(dy)) return;
+      d.live = true;
+      d.x0 = e.clientX; // start from here so the strip does not jump by the threshold
+      try {
+        this.carousel.setPointerCapture(e.pointerId);
+      } catch {
+        /* pointer already gone */
+      }
+      this.carousel.classList.add('dragging');
+      return;
+    }
+    this.pos = d.pos0 - (e.clientX - d.x0) / this.pitchPx;
+    d.samples.push([e.timeStamp, e.clientX]);
+    if (d.samples.length > 8) d.samples.shift();
+    this.schedule();
+  };
+
+  private readonly onUp = (e: PointerEvent): void => {
+    const d = this.drag;
+    if (!d || e.pointerId !== d.id) return;
+    this.drag = null;
+    if (!d.live) {
+      // A tap, or the browser took the gesture for a vertical page scroll: settle where we are.
+      if (Math.abs(this.pos - Math.round(this.pos)) > 0.001) this.animateTo(Math.round(this.pos), 0);
+      return;
+    }
+    this.carousel.classList.remove('dragging');
+    this.clickBlockUntil = performance.now() + 350;
+    // Finger speed over the last ~100 ms, in cards per ms (positive = towards later cards).
+    const now = d.samples[d.samples.length - 1];
+    let first = now;
+    for (const smp of d.samples) if (now[0] - smp[0] <= 100) {
+      first = smp;
+      break;
+    }
+    const dt = now[0] - first[0];
+    const v = dt > 0 && e.type === 'pointerup' ? -(now[1] - first[1]) / dt / this.pitchPx : 0;
+    // Where a flick would carry the strip, at most three cards on.
+    let target = Math.round(this.pos + Math.max(-3, Math.min(3, v * 95)));
+    const start = Math.round(d.pos0);
+    if (target === start && Math.abs(v) > 0.0016) target = start + Math.sign(v);
+    this.animateTo(target, v);
+  };
+
+  /** Spring the strip to card position `to`, starting with velocity v (cards/ms). */
+  private animateTo(to: number, v: number): void {
+    this.anim = { from: this.pos, to, v0: v, t0: performance.now() };
+    this.schedule();
+  }
+
+  /** Move to mode index i by the shortest way round the ring. */
+  private goTo(i: number): void {
+    const n = this.cards.length;
+    const base = this.anim ? this.anim.to : Math.round(this.pos);
+    const k = ((((i - base) % n) + n + n / 2) % n) - n / 2;
+    this.animateTo(base + k, 0);
+  }
+
+  private schedule(): void {
+    if (!this.frame) this.frame = requestAnimationFrame(this.tick);
+  }
+
+  private readonly tick = (now: number): void => {
+    this.frame = 0;
+    const a = this.anim;
+    if (a) {
+      // Critically damped spring: x(t) = (x0 + (v0 + w x0) t) e^(-w t), no overshoot.
+      const w = HomePage.OMEGA;
+      const t = Math.max(0, now - a.t0);
+      const x0 = a.from - a.to;
+      const e = Math.exp(-w * t);
+      const x = (x0 + (a.v0 + w * x0) * t) * e;
+      const vel = (a.v0 - w * (a.v0 + w * x0) * t) * e;
+      if (Math.abs(x) < 0.0008 && Math.abs(vel) < 0.00005) {
+        this.pos = a.to;
+        this.anim = null;
+      } else this.pos = a.to + x;
+    }
+    this.place();
+    if (this.anim) this.schedule();
+    else if (!this.drag) this.settled();
+  };
+
+  /** The strip came to rest: keep pos small and commit the choice. */
+  private settled(): void {
+    const n = this.cards.length;
+    const k = Math.round(this.pos);
+    this.pos = ((k % n) + n) % n;
+    const m = MODE_ORDER[this.pos];
+    if (m && m !== this.mode) this.actions.selectMode(m);
+  }
+
+  /** Card widths and the common card height (cards are absolutely placed in the stage). */
+  private measure(): void {
+    const first = this.cards[0];
+    if (!first || !this.carousel.clientWidth) return;
+    this.pitchPx = first.offsetWidth || 140;
+    for (const c of this.cards) c.style.height = '';
+    let tall = 0;
+    for (const c of this.cards) tall = Math.max(tall, c.offsetHeight);
+    for (const c of this.cards) c.style.height = `${tall}px`;
+    this.carousel.style.setProperty('--th', `${tall}px`);
+  }
+
+  /** Put the selected mode in the middle, without animation. */
+  centreSelected(): void {
+    this.anim = null;
+    this.pos = Math.max(0, MODE_ORDER.indexOf(this.mode));
+    this.place();
+  }
+
+  /**
+   * Place every card from `pos`. Transform + opacity only; z-index and classes are written
+   * only when they change, so a moving strip causes no style recalculation or layout.
+   */
+  private place(): void {
+    const n = this.cards.length;
+    const lerp = (tab: readonly number[], a: number): number => {
+      const i = Math.min(Math.floor(a), tab.length - 2);
+      return tab[i] + (tab[i + 1] - tab[i]) * Math.min(1, a - i);
+    };
+    let best = 0;
+    let bestA = Infinity;
+    for (let k = 0; k < n; k++) {
+      // Signed distance around the ring, in [-n/2, n/2).
+      const d = ((((k - this.pos) % n) + n + n / 2) % n) - n / 2;
+      const a = Math.abs(d);
+      if (a < bestA) {
+        bestA = a;
+        best = k;
+      }
+      const card = this.cards[k];
+      const st = card.style;
+      if (a >= 3) {
+        if (st.opacity !== '0') {
+          st.opacity = '0';
+          st.transform = 'translateX(0) scale(0.4)';
+        }
+        continue;
+      }
+      const sign = d < 0 ? -1 : 1;
+      const x = sign * lerp(HomePage.POS, a) * this.pitchPx;
+      st.transform = `translateX(${x.toFixed(2)}px) perspective(700px) rotateY(${(sign * lerp(HomePage.TURN, a)).toFixed(2)}deg) scale(${lerp(HomePage.SCALE, a).toFixed(4)})`;
+      st.opacity = a <= 2 ? '1' : (3 - a).toFixed(3);
+      (card.lastElementChild as HTMLElement).style.opacity = lerp(HomePage.SHADE, a).toFixed(3);
+      // The mint frame, glow and play button fade with distance instead of popping.
+      const lit = Math.max(0, 1 - a * 1.6).toFixed(3);
+      (card.firstElementChild as HTMLElement).style.opacity = lit;
+      (card.querySelector('.tile-play') as HTMLElement).style.opacity = Math.max(0, 1 - a * 2.4).toFixed(3);
+      const z = 20 - Math.round(a * 4);
+      if (this.zCache[k] !== z) {
+        this.zCache[k] = z;
+        st.zIndex = String(z);
+      }
+      const far = a > 1.5;
+      if (this.farCache[k] !== far) {
+        this.farCache[k] = far;
+        card.classList.toggle('far', far);
+      }
+    }
+    this.paintCentre(best);
+  }
+
+  /** Per-card sub-lines and the selected state (no DOM rebuild). */
   private renderCarouselState(): void {
     const today = this.save.daily[dayKey()];
-    const n = MODE_ORDER.length;
     this.cards.forEach((card, k) => {
-      const m = MODE_ORDER[k % n];
+      const m = MODE_ORDER[k];
       const run = this.save.run(m);
       const sub = card.querySelector('.tile-sub') as HTMLElement;
       sub.textContent =
@@ -277,17 +484,12 @@ export class HomePage {
       card.classList.toggle('has-run', !!run);
       card.toggleAttribute('data-done', m === 'daily' && !!today?.done);
     });
-    this.paintCentre(this.centred >= 0 && MODE_ORDER[this.centred % n] === this.mode ? this.centred : this.homeIndex(this.mode));
-  }
-
-  /** Index of a mode's card in the middle copy. */
-  private homeIndex(m: ModeId): number {
-    return MODE_ORDER.length + Math.max(0, MODE_ORDER.indexOf(m));
+    if (this.centred < 0) this.pos = Math.max(0, MODE_ORDER.indexOf(this.mode));
+    this.place();
   }
 
   private paintCentre(k: number): void {
-    if (k === this.centred && this.cards[k]?.classList.contains('sel')) return;
-    const n = MODE_ORDER.length;
+    if (k === this.centred) return;
     const prev = this.cards[this.centred];
     if (prev) {
       prev.classList.remove('sel');
@@ -298,155 +500,10 @@ export class HomePage {
     if (!card) return;
     card.classList.add('sel');
     card.setAttribute('aria-selected', 'true');
-    Array.from(this.dots.children).forEach((d, i) => d.classList.toggle('on', i === k % n));
-    const m = MODE_ORDER[k % n];
-    const run = this.save.run(m);
-    const sub = card.querySelector('.tile-sub') as HTMLElement;
-    if (run) sub.textContent = `${t('continueRun')} · ${t('level')} ${run.level}`;
+    Array.from(this.dots.children).forEach((d, i) => d.classList.toggle('on', i === k));
+    const run = this.save.run(MODE_ORDER[k]);
+    if (run) (card.querySelector('.tile-sub') as HTMLElement).textContent = `${t('continueRun')} · ${t('level')} ${run.level}`;
   }
-
-  /** Smoothly bring card k to the middle. */
-  private centreCard(k: number): void {
-    const slot = this.slots[Math.max(0, Math.min(this.slots.length - 1, k))];
-    if (!slot) return;
-    this.carousel.scrollTo({ left: this.targetLeft(slot), behavior: 'smooth' });
-  }
-
-  private targetLeft(slot: HTMLElement): number {
-    return slot.offsetLeft - (this.carousel.clientWidth - slot.offsetWidth) / 2;
-  }
-
-  /** Put the selected card (middle copy) in the middle, without animation. */
-  centreSelected(smooth: boolean): void {
-    const slot = this.slots[this.homeIndex(this.mode)];
-    if (!slot || !this.carousel.clientWidth) return;
-    this.carousel.scrollTo({ left: this.targetLeft(slot), behavior: smooth ? 'smooth' : 'auto' });
-    if (!smooth) this.applyDepth();
-  }
-
-  /** After a swipe settles in an outer copy, jump to the same card in the middle copy. */
-  private recentre(): void {
-    const n = MODE_ORDER.length;
-    const k = this.centred;
-    if (k >= n && k < 2 * n) return;
-    const to = n + (k % n);
-    const dx = (to - k) * this.pitch;
-    this.centred = -1;
-    this.cards[k]?.classList.remove('sel');
-    this.carousel.scrollLeft += dx;
-    this.applyDepth();
-  }
-
-  /** Desktop: drag the strip with the mouse; snapping takes over on release. */
-  private enableMouseDrag(): void {
-    let x0 = 0;
-    let left0 = 0;
-    let moved = false;
-    this.carousel.addEventListener('pointerdown', (e) => {
-      if (e.pointerType !== 'mouse' || e.button !== 0) return;
-      this.dragging = true;
-      moved = false;
-      x0 = e.clientX;
-      left0 = this.carousel.scrollLeft;
-    });
-    window.addEventListener('pointermove', (e) => {
-      if (!this.dragging) return;
-      const dx = e.clientX - x0;
-      if (!moved && Math.abs(dx) < 6) return;
-      if (!moved) this.carousel.classList.add('dragging');
-      moved = true;
-      this.carousel.scrollLeft = left0 - dx;
-    });
-    window.addEventListener('pointerup', () => {
-      if (!this.dragging) return;
-      this.dragging = false;
-      if (!moved) return;
-      this.carousel.classList.remove('dragging');
-      // Snap to the nearest card; swallow the click that ends the drag.
-      this.centreCard(this.centred);
-      const stop = (ev: Event): void => {
-        ev.stopPropagation();
-        ev.preventDefault();
-      };
-      this.carousel.addEventListener('click', stop, { capture: true, once: true });
-      window.setTimeout(() => this.carousel.removeEventListener('click', stop, { capture: true }), 50);
-    });
-  }
-
-  /** Card centres and spacing inside the strip (layout widths never change while scrolling). */
-  private centres: number[] = [];
-  private pitch = 1;
-
-  private tileW = 140;
-
-  private measure(): void {
-    this.tileW = this.slots[0]?.offsetWidth || 140;
-    this.centres = this.slots.map((c) => c.offsetLeft + c.offsetWidth / 2);
-    this.pitch = this.centres.length > 1 ? this.centres[1] - this.centres[0] : 1;
-  }
-
-  /**
-   * Depth layout, as a function of each card's distance d from the middle (in cards):
-   *   d = 0  centre: full size, flat, bright;
-   *   d = 1  near: ~80 %, turned so its outer edge recedes, tucked a little behind the centre;
-   *   d = 2  far: ~62 %, turned further, darker, peeking at the screen edge;
-   *   d > 2  fades out behind the far card.
-   * Values between the stops are interpolated, so a swipe scales cards continuously.
-   * Transform + opacity only, written once per frame while the strip moves (no layout reads).
-   */
-  private static readonly POS = [0, 0.8, 1.2, 1.5]; // visual offset from the middle, in card widths
-  private static readonly SCALE = [1, 0.8, 0.64, 0.52];
-  private static readonly TURN = [0, 34, 46, 52]; // degrees
-  private static readonly SHADE = [0, 0.22, 0.5, 0.7]; // darkening layer opacity
-
-  private applyDepth(): void {
-    if (!this.centres.length || !this.carousel.clientWidth) this.measure();
-    const mid = this.carousel.scrollLeft + this.carousel.clientWidth / 2;
-    const lerp = (t: readonly number[], a: number): number => {
-      const i = Math.min(Math.floor(a), t.length - 2);
-      return t[i] + (t[i + 1] - t[i]) * Math.min(1, a - i);
-    };
-    let best = 0;
-    let bestA = Infinity;
-    for (let k = 0; k < this.cards.length; k++) {
-      const d = (this.centres[k] - mid) / this.pitch;
-      const a = Math.min(Math.abs(d), 3);
-      if (a >= 3 && this.cards[k].style.opacity === '0') continue; // off-stage and already hidden
-      if (a < bestA) {
-        bestA = a;
-        best = k;
-      }
-      const sign = d < 0 ? -1 : 1;
-      // The slot sits d card-widths away; move the card to where the depth layout wants it.
-      const shift = sign * (lerp(HomePage.POS, a) - a) * this.tileW;
-      const turn = sign * lerp(HomePage.TURN, a);
-      const card = this.cards[k];
-      const st = card.style;
-      st.transform = `translateX(${shift.toFixed(1)}px) perspective(700px) rotateY(${turn.toFixed(2)}deg) scale(${lerp(HomePage.SCALE, a).toFixed(3)})`;
-      st.opacity = a <= 2 ? '1' : a >= 3 ? '0' : (3 - a).toFixed(3);
-      st.zIndex = String(20 - Math.round(a * 4));
-      (card.lastElementChild as HTMLElement).style.opacity = lerp(HomePage.SHADE, a).toFixed(3);
-      card.classList.toggle('far', a > 1.5);
-    }
-    this.paintCentre(best);
-  }
-
-  private readonly onScroll = (): void => {
-    if (!this.raf) {
-      this.raf = requestAnimationFrame(() => {
-        this.raf = 0;
-        this.applyDepth();
-      });
-    }
-    // Commit the choice once the strip has stopped moving.
-    window.clearTimeout(this.settle);
-    this.settle = window.setTimeout(() => {
-      if (this.dragging || this.touching) return;
-      this.recentre();
-      const m = MODE_ORDER[this.centred % MODE_ORDER.length];
-      if (m && m !== this.mode) this.actions.selectMode(m);
-    }, 140);
-  };
 
   // --------------------------------------------------------------------------------------
   // Missions
@@ -468,11 +525,11 @@ export class HomePage {
     );
   }
 
-  /** The carousel needs real widths: centre once the page is shown. */
+  /** The carousel needs real sizes: measure once the page is shown. */
   enter(): void {
     requestAnimationFrame(() => {
       this.measure();
-      this.centreSelected(false);
+      this.centreSelected();
     });
   }
 }

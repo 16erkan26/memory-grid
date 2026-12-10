@@ -38,6 +38,8 @@ const header = `<!--
      mouse drag; quick cards (Statistics, Badges, Local Records, Rewards) above today's missions.
    - v8: carousel rebuilt: opaque equal-height cards (no clipped or overlapping text), endless loop,
      outer edges recede; compact top so the carousel sits above the tab bar; install banner removed.
+   - v9: carousel moved off native scrolling onto its own touch physics (finger-locked, spring settle,
+     fading highlight); full-height shell for iPhone home-screen apps; livelier colours.
    - Audio: limiter after the bus compressor, master volume, 55 Hz ambient drone with chapter layers,
      noise + sub-thump mistake, whoosh on sheets; iOS best-effort haptic thump (no Vibration API there).
    - Accessibility: full keyboard play (arrows, Enter / Space, Esc), colour-blind assist marks,

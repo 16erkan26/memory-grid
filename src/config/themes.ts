@@ -85,7 +85,7 @@ export const THEMES: Record<ThemeId, Theme> = {
     id: 'obsidian',
     unlockLevel: 1,
     dark: true,
-    css: { ...darkCss('#3DF2D0', '#1FD3B4', '#69D9F2', '#04090D', '#08141A', '#08171C', '#0C2128'), hairline: 'rgba(120,255,235,0.1)' },
+    css: { ...darkCss('#1FF7CB', '#12DDB6', '#5FDCFF', '#03090C', '#071619', '#091B20', '#0D262C'), text2: '#9DB0BC', hairline: 'rgba(90,255,225,0.13)', hairlineStrong: 'rgba(110,255,230,0.2)' },
     scene: {
       top: hex('#08141A'),
       bottom: hex('#04090D'),
