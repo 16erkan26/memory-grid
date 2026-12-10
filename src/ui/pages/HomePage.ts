@@ -1,10 +1,10 @@
 import { gsap } from 'gsap';
 import type { GridManager } from '../../grid/GridManager';
 import { TileAnimations } from '../../grid/TileAnimations';
-import { COLOR_SET, dayKey, GRID_SIZES, MODE_ORDER, MODES, type ModeId } from '../../config/modes';
-import { CHAPTERS, chapterDef, chapterFor, hexCss } from '../../config/chapters';
+import { COLOR_SET, dayKey, GRID_SIZES, MODES, type ModeId } from '../../config/modes';
+import { CHAPTERS, chapterFor, hexCss } from '../../config/chapters';
 import type { SaveManager } from '../../storage/SaveManager';
-import { BADGES, dayStreak, levelFromXp, questDef, rewardLevel } from '../../progress/Progression';
+import { BADGES, dayStreak, levelFromXp, questDef } from '../../progress/Progression';
 import { lastDays, periodSummary } from '../../progress/Analytics';
 import { h, icon, onPress } from '../dom';
 import { formatMs, formatNumber, formatPercent, t, tf, tk } from '../i18n';
@@ -18,7 +18,7 @@ export interface HomeActions {
   openModeInfo(mode: ModeId): void;
   openSettings(): void;
   openInbox(): void;
-  goTab(tab: 'stats' | 'quests' | 'profile'): void;
+  goTab(tab: 'modes' | 'stats' | 'quests' | 'profile'): void;
   /** Practice area: open its setup sheet. */
   openPractice(): void;
   /** Practice area: pick a board size (and select the practice mode). */
@@ -55,7 +55,6 @@ export class HomePage {
   private readonly heroStats: HTMLElement;
   private readonly heroNote: HTMLElement;
   private readonly actionsEl: HTMLElement;
-  private readonly modeGrid: HTMLElement;
   private readonly questList: HTMLElement;
   private readonly badgeRow: HTMLElement;
   private readonly perf: HTMLElement;
@@ -114,7 +113,8 @@ export class HomePage {
     onPress(goal, () => actions.goTab('quests'));
 
     // --- Hero play card ---------------------------------------------------------------
-    this.heroMode = h('span', { class: 'hero-mode' });
+    this.heroMode = h('button', { class: 'hero-mode', type: 'button', 'data-i18n-label': 'changeMode' });
+    onPress(this.heroMode, () => actions.goTab('modes'));
     const infoBtn = h('button', { class: 'link-btn', type: 'button' }, h('span', { 'data-i18n': 'rules' }), icon('chevron', 16));
     onPress(infoBtn, () => actions.openModeInfo(this.mode));
     this.slot = h('div', { class: 'grid-slot hero-slot', 'data-slot': 'menu', role: 'button', tabindex: '-1', 'aria-hidden': 'true' });
@@ -134,7 +134,6 @@ export class HomePage {
     );
 
     // --- Sections ------------------------------------------------------------------------
-    this.modeGrid = h('div', { class: 'mode-grid' });
     this.questList = h('div', { class: 'card quest-mini' });
     const allQuests = h('button', { class: 'link-btn', type: 'button' }, h('span', { 'data-i18n': 'seeAll' }), icon('chevron', 16));
     onPress(allQuests, () => actions.goTab('quests'));
@@ -167,7 +166,6 @@ export class HomePage {
         'div',
         { class: 'home-col home-side' },
         this.installEl,
-        h('section', { class: 'section' }, sectionHead('modes'), this.modeGrid),
         h('section', { class: 'section section-chapters' }, sectionHead('chapters', this.chapterNote), this.chapterStrip),
         h('section', { class: 'section' }, sectionHead('practiceArea', practiceSetup), this.practiceEl),
         h('section', { class: 'section' }, sectionHead('dailyQuests', allQuests), this.questList),
@@ -222,7 +220,6 @@ export class HomePage {
     this.goalSub.textContent = ` · ${last ? tf('lastGame', { score: formatNumber(last.s), level: last.l }) : t('noGameYet')}`;
 
     this.renderHero();
-    this.renderModes();
     this.renderChapters();
     this.renderPractice();
     this.renderInstall();
@@ -234,7 +231,7 @@ export class HomePage {
   private renderHero(): void {
     const m = this.mode;
     const ms = this.save.modeStats(m);
-    this.heroMode.replaceChildren(h('span', { class: 'mode-icon' }, icon(MODE_ICON[m], 18)), h('span', {}, modeName(m)));
+    this.heroMode.replaceChildren(h('span', { class: 'mode-icon' }, icon(MODE_ICON[m], 18)), h('span', {}, modeName(m)), icon('chevron', 16));
     const cell = (label: string, value: string): HTMLElement =>
       h('div', { class: 'hero-stat' }, h('span', { class: 'label' }, label), h('span', { class: 'value' }, value));
     const run = this.save.run(m);
@@ -285,47 +282,6 @@ export class HomePage {
     }
   }
 
-  private renderModes(): void {
-    const today = this.save.daily[dayKey()];
-    this.modeGrid.replaceChildren(
-      ...MODE_ORDER.map((m) => {
-        const ms = this.save.modeStats(m);
-        const need = MODES[m].chapter ?? 0;
-        const locked = need > chapterFor(this.save.profile.rounds);
-        const sub = locked
-          ? tf('chapterN', { n: need })
-          :
-          m === 'daily'
-            ? today?.done
-              ? t('todayDone')
-              : tf('levelsN', { n: MODES.daily.finalLevel })
-            : ms.best
-              ? `${t('best')} ${formatNumber(ms.best)}`
-              : tk(`modeTag_${m}`);
-        const b = h(
-          'button',
-          {
-            class: `mode-card${m === this.mode ? ' selected' : ''}${m === 'daily' && today?.done ? ' done' : ''}${locked ? ' locked' : ''}`,
-            type: 'button',
-            'aria-pressed': String(m === this.mode),
-            'aria-disabled': locked ? 'true' : undefined,
-            title: locked ? tf('modeLockedChapter', { n: need, name: tk(`chapter_${chapterDef(need).key}`) }) : undefined,
-          },
-          h('span', { class: 'mode-icon' }, icon(locked ? 'lock' : MODE_ICON[m], 20)),
-          h('span', { class: 'mode-name' }, m === 'daily' ? tk('modeShort_daily') : modeName(m)),
-          h('span', { class: 'mode-sub' }, sub),
-          this.save.run(m) ? h('i', { class: 'mode-resume', 'aria-hidden': 'true' }) : null,
-        );
-        onPress(b, () => {
-          if (locked) return;
-          this.actions.selectMode(m);
-          this.scroller.scrollTo({ top: 0, behavior: 'smooth' });
-        });
-        return b;
-      }),
-    );
-  }
-
   /**
    * Chapters: a horizontal snap strip of glass cards. The selected chapter sits centred at
    * full scale; the others are smaller and desaturated. Locked ones show what they need.
@@ -339,7 +295,7 @@ export class HomePage {
     let activeEl: HTMLElement | null = null;
     this.chapterStrip.replaceChildren(
       ...CHAPTERS.map((c) => {
-        const locked = c.id > reached;
+        const locked = false;
         const isActive = c.id === active;
         const prev = c.rounds;
         const nextC = CHAPTERS[c.id] as (typeof CHAPTERS)[number] | undefined;
@@ -388,25 +344,14 @@ export class HomePage {
     });
   }
 
-  /** Practice area: one chip per board size (locked sizes show the level that opens them). */
+  /** Practice area: one chip per board size (all open). */
   private renderPractice(): void {
     const p = this.save.settings.practice;
-    const level = levelFromXp(this.save.profile.xp).level;
     const chips = GRID_SIZES.map((n) => {
-      const need = rewardLevel('grid', String(n));
-      const locked = level < need;
       const on = this.mode === 'practice' && p.size === n;
       const mini = h('span', { class: 'size-mini', style: `--n:${n}`, 'aria-hidden': 'true' }, ...Array.from({ length: n * n }, () => h('i')));
-      const b = h(
-        'button',
-        { class: `size-chip${on ? ' on' : ''}${locked ? ' locked' : ''}`, type: 'button', 'aria-pressed': String(on), 'aria-label': `${n}×${n}${locked ? ` · ${tf('unlockAt', { n: need })}` : ''}` },
-        mini,
-        h('span', { class: 'size-name' }, `${n}×${n}`),
-        locked ? h('span', { class: 'size-lock' }, icon('lock', 11), h('span', {}, tf('unlockAt', { n: need }))) : null,
-      );
-      if (locked) b.disabled = true;
+      const b = h('button', { class: `size-chip${on ? ' on' : ''}`, type: 'button', 'aria-pressed': String(on), 'aria-label': `${n}×${n}` }, mini, h('span', { class: 'size-name' }, `${n}×${n}`));
       onPress(b, () => {
-        if (locked) return;
         this.actions.practiceSize(n);
         this.scroller.scrollTo({ top: 0, behavior: 'smooth' });
       });
@@ -512,7 +457,7 @@ export class HomePage {
     if (m === 'grow') {
       this.actions.setBoard(this.growDemo);
       this.growDemo = this.growDemo >= 6 ? 2 : this.growDemo + 1;
-    } else this.actions.setBoard(m === 'practice' ? this.save.settings.practice.size : m === 'precision' || m === 'ghost' || m === 'deep' || m === 'zen' ? 3 : 4);
+    } else this.actions.setBoard(m === 'practice' ? this.save.settings.practice.size : m === 'zen' ? 3 : 4);
     const tiles = this.grid.tiles;
     const cols = this.grid.cols;
     const pick = (n: number): number[] => {
@@ -590,17 +535,6 @@ export class HomePage {
         }, seq.length * 0.5 + 0.6 + i * 0.4);
         tl.add(() => TileAnimations.close(tiles[k], 0.3), seq.length * 0.5 + 0.9 + i * 0.4);
       });
-    } else if (m === 'precision') {
-      // Quick, decisive picks: each one lands inside its own short clock.
-      const seq = pick(4);
-      seq.forEach((k, i) => flashOne(k, i * 0.5, i + 1, 0.34));
-      seq.forEach((k, i) => tl.add(() => TileAnimations.tap(tiles[k]), seq.length * 0.5 + 0.5 + i * 0.32));
-    } else if (m === 'ghost' || m === 'deep') {
-      // Shown once, then only a faint memory of it.
-      const seq = pick(4);
-      seq.forEach((k, i) => flashOne(k, i * 0.55, i + 1));
-      const order = m === 'deep' ? [...seq].reverse() : seq;
-      order.forEach((k, i) => tl.add(() => TileAnimations.shimmer(tiles[k], 0, 0.22, 0.6), seq.length * 0.55 + 0.9 + i * 0.5));
     } else if (m === 'zen') {
       // Breathing: the sequence slowly grows and shrinks.
       const seq = pick(4);

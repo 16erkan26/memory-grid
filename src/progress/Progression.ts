@@ -1,8 +1,6 @@
 import { addDays, dayKey, growLevelForSize, hashString, MODES, mulberry32, weekKey, type ModeId } from '../config/modes';
-import { THEMES, type ThemeId } from '../config/themes';
 import type { RunSummary } from '../game/GameState';
-import type { Effect, Finish, QuestState, SaveManager } from '../storage/SaveManager';
-import type { SoundPack } from '../audio/AudioManager';
+import type { QuestState, SaveManager } from '../storage/SaveManager';
 
 // =====================================================================================
 // Player level
@@ -36,45 +34,6 @@ export function runXp(run: RunSummary): number {
   const xp = 10 + run.levelsCleared * 5 + run.correct + (accurate ? 10 : 0) + (run.win ? 25 : 0);
   // Casual modes (unlimited lives) earn half: practice still pays, records stay meaningful.
   return MODES[run.mode].casual ? Math.round(xp / 2) : xp;
-}
-
-// =====================================================================================
-// Unlockable rewards (themes, tile finish, effects, sound packs)
-// =====================================================================================
-
-export type RewardKind = 'theme' | 'finish' | 'effect' | 'sound' | 'grid';
-export interface Reward {
-  kind: RewardKind;
-  id: string;
-  level: number;
-}
-
-export const REWARDS: Reward[] = [
-  ...(Object.values(THEMES).map((t) => ({ kind: 'theme', id: t.id, level: t.unlockLevel })) as Reward[]),
-  { kind: 'finish', id: 'glass', level: 1 },
-  { kind: 'finish', id: 'solid', level: 2 },
-  { kind: 'effect', id: 'glow', level: 1 },
-  { kind: 'effect', id: 'minimal', level: 1 },
-  { kind: 'effect', id: 'pulse', level: 3 },
-  { kind: 'sound', id: 'soft', level: 1 },
-  { kind: 'sound', id: 'glass', level: 4 },
-  { kind: 'sound', id: 'wood', level: 6 },
-  { kind: 'sound', id: 'piano', level: 7 },
-  { kind: 'sound', id: 'crystal', level: 9 },
-  // Practice boards: 2×2 – 4×4 are open from the start.
-  { kind: 'grid', id: '2', level: 1 },
-  { kind: 'grid', id: '3', level: 1 },
-  { kind: 'grid', id: '4', level: 1 },
-  { kind: 'grid', id: '5', level: 3 },
-  { kind: 'grid', id: '6', level: 5 },
-];
-
-export function rewardLevel(kind: RewardKind, id: ThemeId | Finish | Effect | SoundPack | string): number {
-  return REWARDS.find((r) => r.kind === kind && r.id === id)?.level ?? 1;
-}
-
-export function isUnlocked(save: SaveManager, kind: RewardKind, id: string): boolean {
-  return levelFromXp(save.profile.xp).level >= rewardLevel(kind, id);
 }
 
 // =====================================================================================
@@ -241,7 +200,7 @@ export type ProgressEvent =
   | { k: 'quest'; id: string; xp: number }
   | { k: 'badge'; id: string; xp: number }
   | { k: 'level'; level: number }
-  | { k: 'unlock'; reward: Reward };
+
 
 export interface AfterRun {
   xpGained: number;
@@ -316,10 +275,6 @@ export function afterRun(save: SaveManager, run: RunSummary, newRecord: boolean,
   for (let l = levelBefore + 1; l <= levelAfter; l++) {
     events.push({ k: 'level', level: l });
     save.pushInbox({ k: 'level', ref: String(l) });
-    for (const r of REWARDS.filter((r) => r.level === l)) {
-      events.push({ k: 'unlock', reward: r });
-      save.pushInbox({ k: 'unlock', ref: `${r.kind}:${r.id}` });
-    }
   }
   save.commit();
   return { xpGained: xp, events, levelBefore, levelAfter };

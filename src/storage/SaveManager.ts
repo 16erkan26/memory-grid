@@ -170,6 +170,11 @@ interface SaveData {
   inbox: InboxItem[];
   /** Tile statistics per board size ("2" … "6"). */
   tiles: Record<string, TileStats>;
+  /**
+   * Data of modes that no longer exist (e.g. removed in a later version), carried over
+   * untouched so an update never deletes anything the player earned.
+   */
+  legacy?: { modes: Record<string, unknown>; runs: Record<string, unknown>; history: unknown[] };
 }
 
 export interface RecordResult {
@@ -595,6 +600,14 @@ export class SaveManager {
       ? r.history.map(parseRecord).filter((x): x is GameRecord => x !== null).slice(-HISTORY_MAX)
       : [];
 
+    // Anything that belongs to a mode this version does not have is kept as it was.
+    const old = obj(r.legacy);
+    const legacy = { modes: { ...obj(old.modes) }, runs: { ...obj(old.runs) }, history: Array.isArray(old.history) ? [...old.history] : [] };
+    for (const [k, v] of Object.entries(modesRaw)) if (!isModeId(k)) legacy.modes[k] = v;
+    for (const [k, v] of Object.entries(runsRaw)) if (!isModeId(k)) legacy.runs[k] = v;
+    if (Array.isArray(r.history)) for (const e of r.history) if (!isModeId(obj(e).m)) legacy.history.push(e);
+    legacy.history = legacy.history.slice(-HISTORY_MAX);
+
     const activity: Record<string, DayActivity> = {};
     for (const [k, v] of Object.entries(obj(r.activity))) {
       if (!isDay(k)) continue;
@@ -666,6 +679,7 @@ export class SaveManager {
       },
       inbox,
       tiles: parseTiles(r.tiles),
+      ...(Object.keys(legacy.modes).length || Object.keys(legacy.runs).length || legacy.history.length ? { legacy } : {}),
     };
   }
 

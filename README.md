@@ -49,9 +49,6 @@ npm run preview    # üretim derlemesini yerelde sun
 | Izgara Yolculuğu | 2×2'den başlar, seviyeler ilerledikçe 3×3, 4×4, 5×5 ve 6×6'ya büyür | 3 |
 | Rahat | Hata hak götürmez, aynı sıra tekrar gösterilir; "Bitir ve kaydet" ile biter; yarım XP | ∞ |
 | Antrenman | Izgara (2×2–6×6), sıra uzunluğu, hız, yön (ileri/ters/ayna), büyüme ve zayıf karelere odak seçilir | ∞ |
-| Hassas (v2) | Her dokunuş için 3 sn; 2×2 → 3×3 → 4×4 → 5×5; ×1,3 puan | 3 |
-| Hayalet (v2) | Sıra bir kez gösterilir, girerken ızgara kararır; hatada yeni sıra gelir; ×1,3 puan | 3 |
-| Derin Hayalet (v2) | Hayalet + tersten giriş; Bölüm 4 ile açılır; ×1,6 puan | 3 |
 | Zen (v2) | Hata yok; sıra geçtikçe uzar, yanıldıkça kısalır; ortam sesi; rekorlara sayılmaz | ∞ |
 
 Her modun skoru, rekoru ve devam eden oyunu ayrı tutulur. Rahat ve Antrenman genel rekora ve en yüksek
@@ -89,12 +86,17 @@ seviye atlamada kısa bir melodi çalar.
   adımlarını gösterir.
 - Android'de geri tuşu: oyun sırasında duraklatma ekranını açar, açık pencereyi kapatır.
 
+## v3.0.0
+
+- Hassas, Hayalet ve Derin Hayalet kaldırıldı; bu modlara ait eski kayıtlar silinmez, kayıtta saklı kalır.
+- Tüm kilitler kaldırıldı (modlar, ızgara boyutları, temalar, sesler, bölümler).
+- Ana Sayfa'nın yanına **Modlar** sekmesi eklendi; ana sayfadaki mod etiketine dokunmak da buraya götürür.
+
 ## v2.0.0 — Liquid Glass
 
 - **Bölümler:** Sinyal, Yankı, Kırılma, Derinlik, Sessizlik (0 / 30 / 80 / 160 / 300 geçilen tur).
   Her biri ortam ışığını ve parçacıkları kendi rengine boyar, ortam sesine bir katman ekler; açılınca cam
-  madalyonlu bir kutlama ekranı çıkar. Bölüm 4 Derin Hayalet'i açar, Bölüm 5 Zen'i 6×6'ya kadar büyütür.
-  Temel modlar hiçbir zaman kilitlenmez. Eski kayıtlarda tur sayısı yalnızca kayıtlı gerçek veriden hesaplanır.
+  madalyonlu bir kutlama ekranı çıkar. Hiçbir şey kilitli değildir: tüm modlar, ızgaralar, temalar ve sesler baştan açıktır. Eski kayıtlarda tur sayısı yalnızca kayıtlı gerçek veriden hesaplanır.
 - **Cam malzeme:** 6 katman (arka plan bulanıklığı + doygunluk, imleci izleyen parlama, maske ile çizilen
   parlak üst / koyu alt kenar, iç ve dış gölge, %3 doku). Paneller tam bulanıklıkla; ekranda çok sayıda tekrar
   eden kartlar performans için bulanıklıksız aynı katmanlarla çizilir.

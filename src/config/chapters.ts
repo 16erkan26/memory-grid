@@ -51,10 +51,5 @@ export function chapterFor(rounds: number): ChapterId {
 
 export const chapterDef = (id: number): ChapterDef => CHAPTERS[Math.max(0, Math.min(CHAPTERS.length - 1, id - 1))];
 
-/** Chapter 4 unlocks Deep Ghost (Ghost + reverse recall). */
-export const DEEP_CHAPTER = 4;
-/** Chapter 5 lets Zen grow to the 6×6 board. */
-export const ZEN_END_CHAPTER = 5;
-
 export const hexCss = (c: number): string => `#${c.toString(16).padStart(6, '0')}`;
 export const rgbArr = (c: number): [number, number, number] => [((c >> 16) & 255) / 255, ((c >> 8) & 255) / 255, (c & 255) / 255];

@@ -723,7 +723,7 @@ button:focus-visible,
   bottom: 0;
   z-index: 3;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   height: calc(var(--tabbar-h) + var(--sab));
   padding: 0 var(--pad-x-r) var(--sab) var(--pad-x);
   background: var(--bg);
@@ -3826,4 +3826,26 @@ body {
     -webkit-mask-image: linear-gradient(90deg, transparent, #000 24px, #000 calc(100% - 24px), transparent);
     mask-image: linear-gradient(90deg, transparent, #000 24px, #000 calc(100% - 24px), transparent);
   }
+}
+
+/* Modes page */
+.modes-desc {
+  margin: 14px 4px 0;
+  color: var(--ink-2, rgba(255, 255, 255, 0.7));
+  font-size: calc(14px * var(--fs));
+  line-height: 1.45;
+}
+button.hero-mode {
+  background: none;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  font-size: calc(17px * var(--fs));
+  font-weight: 700;
+  padding: 4px 6px 4px 0;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+button.hero-mode svg:last-child {
+  opacity: 0.55;
 }

@@ -1,6 +1,5 @@
 import { GRID_SIZES, practiceMaxLength, type PracticeConfig } from '../config/modes';
 import type { SaveManager } from '../storage/SaveManager';
-import { levelFromXp, rewardLevel } from '../progress/Progression';
 import { h, icon, onPress } from './dom';
 import { formatNumber, t, tf, type TKey } from './i18n';
 import { Sheet } from './Sheet';
@@ -41,25 +40,12 @@ export class PracticeSheet {
 
   render(): void {
     const p = this.cfg;
-    const level = levelFromXp(this.save.profile.xp).level;
 
-    const seg = <V extends string | number>(label: TKey, opts: Array<[V, string, number?]>, cur: V, pick: (v: V) => void): HTMLElement => {
+    const seg = <V extends string | number>(label: TKey, opts: Array<[V, string]>, cur: V, pick: (v: V) => void): HTMLElement => {
       const row = h('div', { class: 'segmented', role: 'radiogroup', 'aria-label': t(label) });
-      for (const [v, text, need] of opts) {
-        const locked = need !== undefined && level < need;
-        const b = h(
-          'button',
-          { class: `seg${v === cur ? ' on' : ''}${locked ? ' locked' : ''}`, type: 'button', role: 'radio', 'aria-checked': String(v === cur) },
-          locked ? icon('lock', 12) : null,
-          h('span', {}, text),
-        );
-        if (locked) {
-          b.disabled = true;
-          b.title = tf('unlockAt', { n: need });
-        }
-        onPress(b, () => {
-          if (!locked) pick(v);
-        });
+      for (const [v, text] of opts) {
+        const b = h('button', { class: `seg${v === cur ? ' on' : ''}`, type: 'button', role: 'radio', 'aria-checked': String(v === cur) }, h('span', {}, text));
+        onPress(b, () => pick(v));
         row.appendChild(b);
       }
       return h('div', { class: 'set-row set-row-col' }, h('div', { class: 'set-label' }, h('span', {}, t(label))), row);
@@ -100,7 +86,7 @@ export class PracticeSheet {
         { class: 'set-group' },
         seg<number>(
           'board',
-          GRID_SIZES.map((n) => [n, `${n}×${n}`, rewardLevel('grid', String(n))] as [number, string, number]),
+          GRID_SIZES.map((n) => [n, `${n}×${n}`] as [number, string]),
           p.size,
           (v) => this.set({ size: v as PracticeConfig['size'] }),
         ),

@@ -3,9 +3,8 @@ import type { Effect, Finish, Intensity, Lang, Settings as SettingsData, TextSiz
 import type { InstallState } from './pages/HomePage';
 import type { SoundPack } from '../audio/AudioManager';
 import { THEME_ORDER, THEMES } from '../config/themes';
-import { rewardLevel, type RewardKind } from '../progress/Progression';
 import { h, icon, onPress } from './dom';
-import { t, tf, tk, type TKey } from './i18n';
+import { t, type TKey } from './i18n';
 import { Sheet } from './Sheet';
 import { APP_VERSION } from '../config/version';
 
@@ -46,7 +45,6 @@ export class SettingsPanel {
   readonly sheet = new Sheet('settings');
   private readonly toggles = new Map<keyof SettingsData, HTMLButtonElement>();
   private readonly segments = new Map<string, HTMLElement>();
-  private readonly lockable: Array<{ el: HTMLButtonElement; kind: RewardKind; id: string }> = [];
   private readonly dev = new Map<string, HTMLElement>();
   private readonly themeGrid: HTMLElement;
   private readonly autoNote: HTMLElement;
@@ -73,7 +71,7 @@ export class SettingsPanel {
         sw,
       );
     };
-    const segmented = <V extends string>(id: string, label: TKey, opts: Array<[V, string]>, onPick: (v: V) => void, kind?: RewardKind): HTMLElement => {
+    const segmented = <V extends string>(id: string, label: TKey, opts: Array<[V, string]>, onPick: (v: V) => void): HTMLElement => {
       const seg = h('div', { class: `segmented${opts.length > 3 ? ' wrap' : ''}`, role: 'radiogroup' });
       for (const [v, key] of opts) {
         const b = h('button', { class: 'seg', type: 'button', role: 'radio', 'data-value': v });
@@ -84,7 +82,6 @@ export class SettingsPanel {
           this.selectSegment(id, v);
           onPick(v);
         });
-        if (kind) this.lockable.push({ el: b, kind, id: v });
         seg.appendChild(b);
       }
       this.segments.set(id, seg);
@@ -113,7 +110,6 @@ export class SettingsPanel {
         if (sw.disabled) return;
         this.actions.change({ theme: id });
       });
-      this.lockable.push({ el: sw, kind: 'theme', id });
       this.themeGrid.append(sw);
     }
 
@@ -136,8 +132,8 @@ export class SettingsPanel {
         'div',
         { class: 'set-group' },
         h('div', { class: 'set-row set-row-col' }, h('div', { class: 'set-label' }, h('span', { 'data-i18n': 'theme' })), this.themeGrid),
-        segmented<Finish>('finish', 'tileFinish', [['glass', 'finish_glass'], ['solid', 'finish_solid']], (v) => this.actions.change({ finish: v }), 'finish'),
-        segmented<Effect>('effect', 'activeEffect', [['glow', 'effect_glow'], ['pulse', 'effect_pulse'], ['minimal', 'effect_minimal']], (v) => this.actions.change({ effect: v }), 'effect'),
+        segmented<Finish>('finish', 'tileFinish', [['glass', 'finish_glass'], ['solid', 'finish_solid']], (v) => this.actions.change({ finish: v })),
+        segmented<Effect>('effect', 'activeEffect', [['glow', 'effect_glow'], ['pulse', 'effect_pulse'], ['minimal', 'effect_minimal']], (v) => this.actions.change({ effect: v })),
       ),
       h('p', { class: 'set-heading', 'data-i18n': 'motion' }),
       h(
@@ -170,7 +166,6 @@ export class SettingsPanel {
           'soundPack',
           [['soft', 'sound_soft'], ['glass', 'sound_glass'], ['wood', 'sound_wood'], ['piano', 'sound_piano'], ['crystal', 'sound_crystal']],
           (v) => this.actions.change({ soundPack: v }),
-          'sound',
         ),
         toggle('haptics', 'haptics', actions.hapticsSupported ? undefined : 'hapticsUnsupported'),
       ),
@@ -267,22 +262,6 @@ export class SettingsPanel {
       const on = b.dataset.value === s.theme;
       b.classList.toggle('on', on);
       b.setAttribute('aria-checked', String(on));
-    }
-    // Locks.
-    const lv = this.actions.playerLevel();
-    for (const { el, kind, id } of this.lockable) {
-      const need = rewardLevel(kind, id);
-      const locked = lv < need;
-      el.disabled = locked;
-      el.classList.toggle('locked', locked);
-      el.title = locked ? `${t('locked')} · ${tf('unlockAt', { n: need })}` : '';
-      const lockLabel = el.querySelector('.swatch-lock span');
-      if (lockLabel) lockLabel.textContent = tf('unlockAt', { n: need });
-      if (el.classList.contains('seg')) {
-        const base = tk(el.dataset.i18n ?? '');
-        el.textContent = locked ? `${base} · ${need}` : base;
-        if (locked) el.prepend(icon('lock', 11));
-      }
     }
     this.autoNote.hidden = !this.actions.autoReduced();
   }

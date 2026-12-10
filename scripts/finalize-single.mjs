@@ -19,10 +19,11 @@ const header = `<!--
    - Motion language: settle / spring / breathe curves everywhere (CSS + GSAP), 40 px sheet rise
      (320 ms open / 220 ms close), rolling score digits, level-up bloom + board tilt, 80 ms
      chromatic-aberration pulse on mistakes, splash wordmark.
-   - New modes: Precision (3 s per tap), Ghost (shown once, board dims), Deep Ghost (chapter 4),
-     Zen (adaptive, no fail). Precision / Ghost grow 2x2 -> 3x3 -> 4x4 -> 5x5.
+   - New mode: Zen (adaptive length, no fail; 2x2 -> 6x6).
    - Chapters: Signal, Echo, Refraction, Depth, Silence (0 / 30 / 80 / 160 / 300 cleared rounds):
-     ambient light tint, one ambient sound layer each, glass medallion screen; never gate base modes.
+     ambient light tint, one ambient sound layer each, glass medallion screen; all selectable.
+   - v3: Precision / Ghost / Deep Ghost removed; every lock removed (all modes, boards, themes, sounds
+     open from the start); new "Modlar" tab next to Home. Saves of removed modes are kept untouched.
    - Audio: limiter after the bus compressor, master volume, 55 Hz ambient drone with chapter layers,
      noise + sub-thump mistake, whoosh on sheets; iOS best-effort haptic thump (no Vibration API there).
    - Accessibility: full keyboard play (arrows, Enter / Space, Esc), colour-blind assist marks,

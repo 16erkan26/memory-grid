@@ -1,8 +1,8 @@
 import type { SaveManager, QuestState } from '../../storage/SaveManager';
-import { BADGES, levelFromXp, questDef, REWARDS } from '../../progress/Progression';
+import { BADGES, questDef } from '../../progress/Progression';
 import { addDays, dayKey, parseDayKey, weekKey } from '../../config/modes';
 import { h, icon } from '../dom';
-import { formatNumber, t, tf, tk } from '../i18n';
+import { formatNumber, tf, tk } from '../i18n';
 import { badgeMedal, progressBar, sectionHead } from '../parts';
 
 /** Daily and weekly quests, long-term goals (badge progress) and the reward track. */
@@ -73,28 +73,6 @@ export class QuestsPage {
         );
       });
 
-    const lv = levelFromXp(save.profile.xp).level;
-    const levels = [...new Set(REWARDS.filter((r) => r.level > 1).map((r) => r.level))].sort((a, b) => a - b);
-    const track = h(
-      'ol',
-      { class: 'card reward-track' },
-      ...levels.map((L) =>
-        h(
-          'li',
-          { class: `track-step${lv >= L ? ' unlocked' : ''}` },
-          h('span', { class: 'track-level' }, lv >= L ? icon('check', 14) : String(L)),
-          h(
-            'span',
-            { class: 'track-items' },
-            ...REWARDS.filter((r) => r.level === L).map((r) =>
-              h('span', { class: 'track-item' }, h('small', {}, tk(`reward_${r.kind}`)), h('strong', {}, tk(`${r.kind}_${r.id}`))),
-            ),
-          ),
-          lv >= L ? null : h('span', { class: 'track-lock' }, icon('lock', 14), tf('unlockAt', { n: L })),
-        ),
-      ),
-    );
-
     this.body.replaceChildren(
       sectionHead('dailyQuests', h('span', { class: 'section-meta' }, tf('resetsIn', { t: this.until(tomorrow) }))),
       this.questCard(q.daily),
@@ -102,8 +80,6 @@ export class QuestsPage {
       this.questCard(q.weekly),
       sectionHead('longTerm'),
       badgeRows.length ? h('div', { class: 'card goal-list' }, ...badgeRows) : h('div', { class: 'card empty-card' }, h('p', {}, tf('badgesEarned', { n: BADGES.length, total: BADGES.length }))),
-      sectionHead('rewardTrack', h('span', { class: 'section-meta' }, t('rewardTrackSub'))),
-      track,
     );
   }
 }

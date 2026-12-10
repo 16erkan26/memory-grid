@@ -100,7 +100,6 @@ export class ResultScreen {
     for (const e of prog.events) {
       if (e.k === 'badge') items.push(h('div', { class: 'unlock-chip' }, badgeMedal(e.id, true, 'sm'), h('span', {}, tk(`badge_${e.id}`))));
       if (e.k === 'quest') items.push(h('div', { class: 'unlock-chip' }, h('span', { class: 'chip-icon' }, icon('target', 14)), h('span', {}, tk(`q_${e.id}`))));
-      if (e.k === 'unlock') items.push(h('div', { class: 'unlock-chip gold' }, h('span', { class: 'chip-icon' }, icon('gift', 14)), h('span', {}, tk(`${e.reward.kind}_${e.reward.id}`))));
     }
     this.unlocks.replaceChildren(...items);
     this.unlocks.hidden = items.length === 0;

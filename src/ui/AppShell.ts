@@ -1,6 +1,6 @@
 import { h, icon, onPress } from './dom';
 
-export type TabId = 'home' | 'stats' | 'quests' | 'profile';
+export type TabId = 'home' | 'modes' | 'stats' | 'quests' | 'profile';
 
 interface Page {
   el: HTMLElement;
@@ -20,6 +20,7 @@ export class AppShell {
   constructor(private readonly pages: Record<TabId, Page>) {
     const tabs: Array<[TabId, string]> = [
       ['home', 'home'],
+      ['modes', 'grid'],
       ['stats', 'stats'],
       ['quests', 'target'],
       ['profile', 'user'],
@@ -27,7 +28,7 @@ export class AppShell {
     this.tabbar = h('nav', { class: 'tabbar', 'aria-label': 'Memory Grid' });
     for (const [id, ic] of tabs) {
       const dot = h('i', { class: 'dot', hidden: true });
-      const b = h('button', { class: 'tab', type: 'button', 'data-tab': id }, h('span', { class: 'tab-icon' }, icon(ic, 22), dot), h('span', { class: 'tab-label', 'data-i18n': id }));
+      const b = h('button', { class: 'tab', type: 'button', 'data-tab': id }, h('span', { class: 'tab-icon' }, icon(ic, 22), dot), h('span', { class: 'tab-label', 'data-i18n': id === 'modes' ? 'tabModes' : id }));
       onPress(b, () => this.go(id));
       this.buttons.set(id, b);
       this.badgeDots.set(id, dot);
