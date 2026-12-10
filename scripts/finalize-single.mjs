@@ -30,6 +30,9 @@ const header = `<!--
      missions, quick links, floating 5-tab bar); no board on the home screen; training centre (Modlar tab)
      with categories and the practice area; chapters UI removed; quality levels Auto / High / Balanced /
      Performance; developer FPS panel only with ?dev; static screens render nothing per frame.
+   - v6: cover-flow mode strip (centre card full size, neighbours shrink and turn as they slide),
+     vertical page scroll works over the strip, frame loop sleeps on static screens, no SVG grain
+     layers, auto quality steps down whenever frames fall below 80 % of the refresh rate.
    - Audio: limiter after the bus compressor, master volume, 55 Hz ambient drone with chapter layers,
      noise + sub-thump mistake, whoosh on sheets; iOS best-effort haptic thump (no Vibration API there).
    - Accessibility: full keyboard play (arrows, Enter / Space, Esc), colour-blind assist marks,

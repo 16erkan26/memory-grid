@@ -88,6 +88,16 @@ export class Game {
   private perfTimer = 0;
   private transitionUntil = 0;
   private lastRender = 0;
+  private idleFrames = 0;
+  /** Restart the frame loop after it went to sleep on a static screen. */
+  private readonly wake = (): void => {
+    this.idleFrames = 0;
+    this.forceRenderFrames = Math.max(this.forceRenderFrames, 1);
+    if (!this.loop.isRunning && !document.hidden) {
+      this.loop.perf.reset();
+      this.loop.start();
+    }
+  };
   private forceRenderFrames = 2;
   /** Effect multiplier from animation intensity, reduced motion and device performance. */
   private fx = 1;
@@ -260,6 +270,7 @@ export class Game {
 
     this.loop.add((dt, time) => this.frame(dt, time));
     this.loop.start();
+    for (const ev of ['pointerdown', 'keydown', 'wheel', 'touchstart']) document.addEventListener(ev, this.wake, { capture: true, passive: true });
 
     this.shell.show();
     this.setGridVisible(false);
@@ -280,9 +291,12 @@ export class Game {
     if (inGame) this.grid.setCamera(this.camera.x, this.camera.y);
     // Static screens: nothing moves and the board is hidden, so only redraw when asked to.
     if (!inGame && !this.particles.activeCount && this.forceRenderFrames <= 0 && !this.lighting.isAnimating) {
-      this.autoQuality();
+      // Nothing to draw. After half a second of this (and no GSAP work pending) the loop
+      // sleeps entirely: no requestAnimationFrame at all until the player touches something.
+      if (++this.idleFrames > 30 && gsap.globalTimeline.getChildren(true, true, true).length === 0) this.loop.stop();
       return;
     }
+    this.idleFrames = 0;
     this.lighting.update(time);
     const gridChanged = this.grid.update();
     const particles = this.particles.activeCount > 0;
@@ -320,7 +334,7 @@ export class Game {
       return;
     }
     const p = this.loop.perf;
-    const struggling = p.averageFps < Math.min(50, p.refreshHz * 0.8);
+    const struggling = p.averageFps < p.refreshHz * 0.8;
     this.lowFpsSeconds = struggling ? this.lowFpsSeconds + 1 : 0;
     if (this.lowFpsSeconds >= 3) {
       this.lowFpsSeconds = 0;
@@ -468,6 +482,7 @@ export class Game {
   }
 
   private onTab(tab: TabId, prev: TabId): void {
+    this.wake();
     this.audio.uiTap();
     if (tab === 'home') this.home.enter();
     this.lighting.setEnergy(tab === 'home' ? 1 : 0.6);
@@ -502,6 +517,7 @@ export class Game {
 
   private play(m: ModeId, resume: SavedRun | null = null): void {
     if (this.screen !== 'menu') return;
+    this.wake();
     const t0 = performance.now();
     if (this.mode !== m) {
       this.mode = m;
@@ -571,6 +587,7 @@ export class Game {
   }
 
   private toMenu(): void {
+    this.wake();
     this.audio.uiTap();
     this.loop.setClockPaused(false);
     this.pause.hide();
@@ -873,6 +890,7 @@ export class Game {
   // ----------------------------------------------------------------------------------
 
   private applySettings(patch: Partial<Settings>): void {
+    this.wake();
     this.save.updateSettings(patch);
     if (patch.sound !== undefined) {
       this.audio.setEnabled(patch.sound);

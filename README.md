@@ -86,6 +86,13 @@ seviye atlamada kısa bir melodi çalar.
   adımlarını gösterir.
 - Android'de geri tuşu: oyun sırasında duraklatma ekranını açar, açık pencereyi kapatır.
 
+## v6.0.0
+
+- Mod şeridi: ortadaki kart tam boy; kaydırdıkça yandaki kartlar küçülüp hafifçe dönerek kenara gidiyor.
+- Şeridin üstünde parmakla yukarı/aşağı kaydırınca sayfa kayıyor.
+- Performans: sabit ekranlarda kare döngüsü tamamen uyuyor; tam ekran SVG doku katmanları kaldırıldı;
+  otomatik kalite, kare hızı yenileme hızının %80'inin altına düşünce çözünürlüğü kademeli düşürüyor.
+
 ## v5.0.0 — yeni ana sayfa
 
 - Ana sayfa referans görsele göre yeniden tasarlandı: üst çubuk, oyuncu ve XP, günlük özet, **Oyun Modları**

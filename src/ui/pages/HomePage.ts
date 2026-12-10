@@ -97,6 +97,10 @@ export class HomePage {
     this.carousel = h('div', { class: 'carousel', role: 'listbox', 'data-i18n-label': 'modes' });
     this.dots = h('div', { class: 'carousel-dots', 'aria-hidden': 'true' });
     this.carousel.addEventListener('scroll', this.onScroll, { passive: true });
+    window.addEventListener('resize', () => requestAnimationFrame(() => {
+      this.measure();
+      this.applyDepth();
+    }));
     const allModes = h('button', { class: 'link-btn', type: 'button' }, h('span', { 'data-i18n': 'allModes' }), icon('arrow', 16));
     onPress(allModes, () => actions.goTab('modes'));
     const modesHead = h('div', { class: 'section-head' }, h('h2', { class: 'section-title with-icon' }, icon('grid', 20), h('span', { 'data-i18n': 'modes' })), allModes);
@@ -280,23 +284,52 @@ export class HomePage {
     const card = this.cards[MODE_ORDER.indexOf(this.mode)];
     if (!card || !this.carousel.clientWidth) return;
     this.carousel.scrollTo({ left: this.targetLeft(card), behavior: smooth ? 'smooth' : 'auto' });
+    if (!smooth) this.applyDepth();
+  }
+
+  /** Card centres and spacing inside the strip (layout widths never change while scrolling). */
+  private centres: number[] = [];
+  private pitch = 1;
+
+  private measure(): void {
+    this.centres = this.cards.map((c) => c.offsetLeft + c.offsetWidth / 2);
+    this.pitch = this.centres.length > 1 ? this.centres[1] - this.centres[0] : 1;
+  }
+
+  /**
+   * Cover-flow depth: the card in the middle is full size; the further a card is from the
+   * middle the smaller, dimmer and more turned away it is. Transform + opacity only, written
+   * once per frame while the strip moves (no layout reads inside the loop).
+   */
+  private applyDepth(): void {
+    if (!this.centres.length || !this.carousel.clientWidth) this.measure();
+    const mid = this.carousel.scrollLeft + this.carousel.clientWidth / 2;
+    let best = 0;
+    let bestA = Infinity;
+    for (let k = 0; k < this.cards.length; k++) {
+      const d = (this.centres[k] - mid) / this.pitch;
+      const a = Math.min(Math.abs(d), 2.5);
+      if (a < bestA) {
+        bestA = a;
+        best = k;
+      }
+      const near = Math.min(a, 1);
+      const far = Math.max(0, a - 1);
+      const scale = 1 - 0.24 * near - 0.08 * far;
+      const turn = Math.max(-1, Math.min(1, d)) * -16;
+      const st = this.cards[k].style;
+      st.transform = `perspective(700px) rotateY(${turn.toFixed(2)}deg) scale(${scale.toFixed(3)})`;
+      st.opacity = (1 - 0.12 * near - 0.3 * far).toFixed(3);
+      st.zIndex = String(10 - Math.round(a * 2));
+    }
+    this.paintCentre(best);
   }
 
   private readonly onScroll = (): void => {
     if (!this.raf) {
       this.raf = requestAnimationFrame(() => {
         this.raf = 0;
-        const mid = this.carousel.scrollLeft + this.carousel.clientWidth / 2;
-        let best = 0;
-        let dist = Infinity;
-        this.cards.forEach((c, k) => {
-          const d = Math.abs(c.offsetLeft + c.offsetWidth / 2 - mid);
-          if (d < dist) {
-            dist = d;
-            best = k;
-          }
-        });
-        this.paintCentre(best);
+        this.applyDepth();
       });
     }
     // Commit the choice once the strip has stopped moving.
@@ -353,6 +386,9 @@ export class HomePage {
 
   /** The carousel needs real widths: centre once the page is shown. */
   enter(): void {
-    requestAnimationFrame(() => this.centreSelected(false));
+    requestAnimationFrame(() => {
+      this.measure();
+      this.centreSelected(false);
+    });
   }
 }
