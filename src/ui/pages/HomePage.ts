@@ -92,7 +92,7 @@ export class HomePage {
     const appbar = h(
       'header',
       { class: 'appbar' },
-      h('div', { class: 'logo' }, mark, h('span', { class: 'logo-text' }, 'MEMORY', h('b', {}, 'GRID'))),
+      h('div', { class: 'logo' }, mark, h('span', { class: 'logo-text' }, 'ZİHİN', h('b', {}, 'OYUNLARI'))),
       h('div', { class: 'appbar-actions' }, streakBtn, bell, gear),
     );
 
@@ -125,7 +125,7 @@ export class HomePage {
     this.actionsEl = h('div', { class: 'hero-actions' });
     const hero = h(
       'section',
-      { class: 'hero', 'aria-label': 'Memory Grid' },
+      { class: 'hero', 'aria-label': 'Zihin Oyunları' },
       h('div', { class: 'hero-head' }, this.heroMode, infoBtn),
       this.slot,
       this.heroNote,
@@ -290,7 +290,7 @@ export class HomePage {
     const rounds = this.save.profile.rounds;
     const reached = chapterFor(rounds);
     const pick = this.save.settings.chapter;
-    const active = pick > 0 && pick <= reached ? pick : reached;
+    const active = pick > 0 ? pick : reached;
     this.chapterNote.textContent = tf('roundsTotal', { n: formatNumber(rounds) });
     let activeEl: HTMLElement | null = null;
     this.chapterStrip.replaceChildren(

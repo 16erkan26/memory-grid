@@ -36,7 +36,7 @@ import { DevOverlay } from '../ui/DevOverlay';
 import { Sheet } from '../ui/Sheet';
 import { h, icon, onPress } from '../ui/dom';
 import { applyI18n, setLang, t, tf, tk } from '../ui/i18n';
-import { BREATHE, SETTLE, SPRING } from '../ui/motion';
+import { SETTLE, SPRING } from '../ui/motion';
 
 type ScreenId = 'menu' | 'game' | 'result';
 
@@ -464,18 +464,17 @@ export class Game {
     this.lighting.setFocus(r.x + r.w / 2, r.y + r.h / 2, Math.min(r.w, r.h) * 0.85, instant);
   }
 
-  private moveGridTo(slot: HTMLElement): void {
+  private moveGridTo(slot: HTMLElement, instant = false): void {
     const r = this.slotRect(slot);
+    if (instant) {
+      this.grid.place(r);
+      this.focusLight(r, true);
+      this.forceRenderFrames = 2;
+      return;
+    }
     this.grid.place(r, this.transition);
     this.focusLight(r);
     this.transitionUntil = performance.now() + this.transition * 1000 + 500;
-  }
-
-  private easeCamera(x: number, y: number): void {
-    this.cameraTween?.kill();
-    this.camera.x = this.grid.camera.x;
-    this.camera.y = this.grid.camera.y;
-    this.cameraTween = gsap.to(this.camera, { x, y, duration: this.transition, ease: BREATHE });
   }
 
   /** The board is only shown on the Home tab and in the game. */
@@ -557,13 +556,15 @@ export class Game {
       this.hud.setStreak(resume.streak);
     }
     this.hud.enter();
-    this.easeCamera(0, 0);
-    this.moveGridTo(this.hud.slot);
+    this.cameraTween?.kill();
+    this.camera.x = 0;
+    this.camera.y = 0;
+    this.moveGridTo(this.hud.slot, true);
     this.lighting.setEnergy(0.55);
     this.lighting.setStreak(0);
     this.audio.gameStart();
     this.ambient(true);
-    this.controller.start(m, this.transition + 0.2, resume);
+    this.controller.start(m, 0.5, resume);
   }
 
   private replay(): void {
@@ -864,7 +865,7 @@ export class Game {
   /** Chapter whose light is shown: the player's pick, else the newest one. */
   get chapterActive(): number {
     const pick = this.save.settings.chapter;
-    return pick > 0 && pick <= this.chapterReached ? pick : this.chapterReached;
+    return pick > 0 ? pick : this.chapterReached;
   }
 
   get chapterColor(): number {

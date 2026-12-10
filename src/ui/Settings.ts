@@ -218,7 +218,7 @@ export class SettingsPanel {
       h(
         'div',
         { class: 'set-group set-pad about-card' },
-        h('div', { class: 'about-mark', 'aria-hidden': 'true' }, h('span', {}, 'MEMORY'), h('span', {}, 'GRID')),
+        h('div', { class: 'about-mark', 'aria-hidden': 'true' }, h('span', {}, 'ZİHİN'), h('span', {}, 'OYUNLARI')),
         h('p', { class: 'set-text', 'data-i18n': 'aboutText' }),
         h('p', { class: 'about-version' }, h('span', { 'data-i18n': 'versionLabel' }), h('b', {}, ` v${APP_VERSION}`)),
       ),

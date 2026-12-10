@@ -10,7 +10,7 @@ rmSync(out);
 const version = /APP_VERSION = '([^']+)'/.exec(readFileSync('src/config/version.ts', 'utf8'))[1];
 const major = version.split('.')[0];
 const header = `<!--
-  MEMORY GRID v${version}
+  ZİHİN OYUNLARI v${version}
   One self-contained, offline file: PixiJS 8 (WebGL 2), GSAP, procedural Web Audio, no network requests.
 
   Changelog vs. v1 (the original single-file build):
@@ -24,6 +24,8 @@ const header = `<!--
      ambient light tint, one ambient sound layer each, glass medallion screen; all selectable.
    - v3: Precision / Ghost / Deep Ghost removed; every lock removed (all modes, boards, themes, sounds
      open from the start); new "Modlar" tab next to Home. Saves of removed modes are kept untouched.
+   - v4: renamed ZIHIN OYUNLARI; animated 3 s splash artwork; board no longer slides down when a game
+     starts; chapter cards selectable without gating; lighter glass (blur only on panels) for speed.
    - Audio: limiter after the bus compressor, master volume, 55 Hz ambient drone with chapter layers,
      noise + sub-thump mistake, whoosh on sheets; iOS best-effort haptic thump (no Vibration API there).
    - Accessibility: full keyboard play (arrows, Enter / Space, Esc), colour-blind assist marks,
@@ -39,7 +41,7 @@ const header = `<!--
   (repeated cards use the same layers without blur), particle pool, at most a few audio voices.
 -->`;
 html = html.replace(/^<!doctype html>/i, `<!doctype html>\n${header}`);
-html = html.replace(/<title>[^<]*<\/title>/, `<title>Memory Grid · v${major}</title>`);
+html = html.replace(/<title>[^<]*<\/title>/, `<title>Zihin Oyunları · v${major}</title>`);
 // One self-contained game file, published in three places:
 //  dist-single/MemoryGrid.html  (download / double-click)
 //  index.html                   (GitHub Pages from the repository root)

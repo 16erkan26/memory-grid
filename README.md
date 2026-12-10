@@ -1,4 +1,4 @@
-# MEMORY GRID
+# ZİHİN OYUNLARI
 
 ## ▶ [Oyna: 16erkan26.github.io/memory-grid](https://16erkan26.github.io/memory-grid/)
 
@@ -85,6 +85,14 @@ seviye atlamada kısa bir melodi çalar.
 - **iPhone Safari:** Apple, sitelerin yükleme penceresi açmasına izin vermez; uygulama Paylaş → "Ana Ekrana Ekle"
   adımlarını gösterir.
 - Android'de geri tuşu: oyun sırasında duraklatma ekranını açar, açık pencereyi kapatır.
+
+## v4.0.0
+
+- Oyunun adı **Zihin Oyunları** oldu.
+- Açılışta 3 saniyelik, animasyonlu giriş görseli.
+- Oyun başlarken kareler yukarıdan aşağı kaymıyor, doğrudan yerinde beliriyor.
+- Bölüm kartlarına dokunmak artık seçimi gerçekten değiştiriyor (kilit kaldırılınca eski kontrol seçimi yok sayıyordu).
+- Performans: tekrarlanan kartlardaki arka plan bulanıklığı ve maske çerçeveleri kaldırıldı; bulanıklık yalnızca açılır panellerde.
 
 ## v3.0.0
 

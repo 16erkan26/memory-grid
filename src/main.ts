@@ -7,15 +7,14 @@ const boot = document.getElementById('boot');
 
 const game = new Game();
 
-const bootAt = performance.now();
 game
   .start(host, ui)
   .then(() => {
-    // Splash: the wordmark gets at least its settle (~0.5 s), never more than it needs.
-    const wait = Math.max(0, 520 - (performance.now() - bootAt));
+    // Splash artwork stays at least 3 s from page start (performance.now() counts from navigation).
+    const wait = Math.max(0, 3000 - performance.now());
     window.setTimeout(() => {
       boot?.classList.add('done');
-      window.setTimeout(() => boot?.remove(), 340);
+      window.setTimeout(() => boot?.remove(), 560);
     }, wait);
   })
   .catch((err: unknown) => {

@@ -2,7 +2,7 @@ import type { Lang } from '../storage/SaveManager';
 
 const tr = {
   // --- general / navigation
-  appName: 'Memory Grid',
+  appName: 'Zihin Oyunları',
   home: 'Ana Sayfa',
   stats: 'İstatistik',
   quests: 'Görevler',
@@ -322,7 +322,7 @@ const tr = {
   assist: 'Renk körü yardımı',
   assistNote: 'Yanan karelerde renge ek olarak işaret ve şekil gösterilir',
   about: 'Hakkında',
-  aboutText: 'MEMORY GRID tamamen bu cihazda çalışır: internet bağlantısı, reklam, izleme ya da hesap yoktur. Tüm görseller ve sesler kodla üretilir. İlerlemen yalnızca bu tarayıcıda saklanır.',
+  aboutText: 'ZİHİN OYUNLARI tamamen bu cihazda çalışır: internet bağlantısı, reklam, izleme ya da hesap yoktur. Tüm görseller ve sesler kodla üretilir. İlerlemen yalnızca bu tarayıcıda saklanır.',
   versionLabel: 'Sürüm',
   keyboardHelp: 'Klavye: oklarla kareler arasında gez, Enter veya Boşluk ile seç, Esc ile duraklat ya da geri dön.',
   // --- practice area
@@ -391,7 +391,7 @@ const tr = {
 type Dict = { [K in keyof typeof tr]: string };
 
 const en: Dict = {
-  appName: 'Memory Grid',
+  appName: 'Zihin Oyunları',
   home: 'Home',
   stats: 'Stats',
   quests: 'Quests',
@@ -700,7 +700,7 @@ const en: Dict = {
   assist: 'Colour-blind assist',
   assistNote: 'Lit tiles show a mark and a shape in addition to colour',
   about: 'About',
-  aboutText: 'MEMORY GRID runs entirely on this device: no network, ads, tracking or accounts. Every visual and sound is generated in code. Your progress is stored only in this browser.',
+  aboutText: 'ZİHİN OYUNLARI runs entirely on this device: no network, ads, tracking or accounts. Every visual and sound is generated in code. Your progress is stored only in this browser.',
   versionLabel: 'Version',
   keyboardHelp: 'Keyboard: arrows move between tiles, Enter or Space picks, Esc pauses or goes back.',
   // --- practice area

@@ -25,7 +25,7 @@ export class AppShell {
       ['quests', 'target'],
       ['profile', 'user'],
     ];
-    this.tabbar = h('nav', { class: 'tabbar', 'aria-label': 'Memory Grid' });
+    this.tabbar = h('nav', { class: 'tabbar', 'aria-label': 'Zihin Oyunları' });
     for (const [id, ic] of tabs) {
       const dot = h('i', { class: 'dot', hidden: true });
       const b = h('button', { class: 'tab', type: 'button', 'data-tab': id }, h('span', { class: 'tab-icon' }, icon(ic, 22), dot), h('span', { class: 'tab-label', 'data-i18n': id === 'modes' ? 'tabModes' : id }));

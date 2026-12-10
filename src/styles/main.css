@@ -691,10 +691,11 @@ button:focus-visible,
   box-shadow: 0 0 10px var(--accent-glow);
 }
 .logo-text {
-  font-size: calc(14px * var(--fs));
+  font-size: calc(13px * var(--fs));
   font-weight: 600;
-  letter-spacing: 0.3em;
+  letter-spacing: 0.16em;
   color: var(--text);
+  white-space: nowrap;
 }
 .logo-text b {
   font-weight: 300;
@@ -3257,7 +3258,6 @@ body {
     inset 0 1px 0 rgba(0, 0, 0, 0.4),
     var(--glass-shadow);
 }
-.glass,
 .sheet-panel,
 .result-card,
 .chapter-ov-card {
@@ -3276,15 +3276,8 @@ body {
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  padding: 1px;
-  background: linear-gradient(180deg, var(--glass-highlight), var(--glass-border) 38%, rgba(0, 0, 0, 0.32));
-  -webkit-mask:
-    linear-gradient(#000 0 0) content-box,
-    linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask:
-    linear-gradient(#000 0 0) content-box exclude,
-    linear-gradient(#000 0 0);
+  border: 1px solid var(--glass-border);
+  border-top-color: var(--glass-highlight);
   pointer-events: none;
   z-index: 2;
 }
@@ -3304,8 +3297,7 @@ body {
     0 12px 32px -12px color-mix(in srgb, var(--accent) 35%, transparent);
 }
 .toast {
-  -webkit-backdrop-filter: blur(24px) saturate(160%);
-  backdrop-filter: blur(24px) saturate(160%);
+  background-color: rgba(18, 24, 30, 0.92);
 }
 
 /* Menu open: 40 px rise + fade in 320 ms (settle); close is snappier, 220 ms. */
@@ -3373,36 +3365,120 @@ body {
   background: color-mix(in srgb, var(--accent) 10%, transparent);
 }
 
-/* --- Splash: the wordmark settles, then hands over (≤ 0.8 s). ----------------- */
+/* --- Splash: full-bleed artwork, 3 s, animated (transform/opacity only). ------ */
 .boot {
-  background: var(--bg-0);
-  transition: opacity 0.32s var(--ease-settle);
+  background: #04070a;
+  padding: 0;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: opacity 0.5s var(--ease-settle);
 }
-.boot-word {
+.boot-stage {
+  position: relative;
+  flex: none;
+  width: max(100vw, calc(100dvh * 852 / 1846));
+  aspect-ratio: 852 / 1846;
+  animation: boot-in 0.7s var(--ease-settle) both;
+}
+.boot-art {
+  position: absolute;
+  inset: 0;
+  background: url('../assets/splash.webp') center / 100% 100% no-repeat;
+  -webkit-mask-image: linear-gradient(#000 0 74%, transparent 80%);
+  mask-image: linear-gradient(#000 0 74%, transparent 80%);
+  transform-origin: 50% 30%;
+  animation: boot-drift 4s ease-out both;
+}
+.boot-glow {
+  position: absolute;
+  left: 38%;
+  top: 17%;
+  width: 36%;
+  height: 16%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(64, 255, 200, 0.55), rgba(64, 255, 200, 0));
+  opacity: 0.2;
+  animation: boot-pulse2 1.5s ease-in-out infinite alternate;
+}
+.boot-sheen {
+  position: absolute;
+  left: 49%;
+  top: 41.5%;
+  width: 22%;
+  height: 10%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(64, 255, 200, 0.45), rgba(64, 255, 200, 0));
+  opacity: 0.1;
+  animation: boot-pulse2 1.1s 0.3s ease-in-out infinite alternate;
+}
+.boot-load {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 79.5%;
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  font-size: clamp(40px, 12vw, 56px);
-  font-weight: 700;
-  line-height: 0.95;
-  letter-spacing: -0.03em;
-  color: var(--ink-0);
-  animation: boot-settle 0.48s var(--ease-settle) both;
+  align-items: center;
+  gap: 14px;
+  color: rgba(255, 255, 255, 0.55);
+  font-size: calc(14px * var(--fs));
 }
-.boot-word span:last-child {
-  color: var(--mint);
-  text-shadow: 0 0 24px var(--mint-glow);
+.boot-spin {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 3px solid rgba(255, 255, 255, 0.1);
+  border-top-color: #4fe8c4;
+  animation: boot-spin 0.9s linear infinite;
 }
-@keyframes boot-settle {
+.boot-load b {
+  font-weight: 400;
+  animation: boot-dot 1.2s infinite both;
+}
+.boot-load b:nth-of-type(2) {
+  animation-delay: 0.2s;
+}
+.boot-load b:nth-of-type(3) {
+  animation-delay: 0.4s;
+}
+@keyframes boot-in {
   from {
     opacity: 0;
-    transform: translateY(16px) scale(0.98);
-    filter: blur(6px);
   }
+}
+@keyframes boot-drift {
+  from {
+    transform: scale(1.06);
+  }
+}
+@keyframes boot-pulse2 {
   to {
+    opacity: 0.55;
+    transform: scale(1.12);
+  }
+}
+@keyframes boot-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes boot-dot {
+  0%,
+  60%,
+  100% {
+    opacity: 0.2;
+  }
+  30% {
     opacity: 1;
-    transform: none;
-    filter: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .boot-art,
+  .boot-glow,
+  .boot-sheen {
+    animation: none;
   }
 }
 
