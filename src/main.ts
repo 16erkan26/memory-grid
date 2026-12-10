@@ -16,6 +16,8 @@ game
     window.setTimeout(() => {
       boot?.classList.add('done');
       window.setTimeout(() => boot?.remove(), 560);
+      // Once the splash is gone, set up audio in the quiet moment before the first touch.
+      window.setTimeout(() => game.audio.prepare(), 700);
     }, wait);
   })
   .catch((err: unknown) => {

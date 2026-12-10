@@ -108,6 +108,22 @@ export class AudioManager {
     return this.ctx ? this.ctx.state : 'none';
   }
 
+  /**
+   * Build the (suspended) audio graph ahead of time, while nothing else is happening, so the
+   * first touch only has to resume it instead of building it in the middle of a swipe.
+   */
+  prepare(): void {
+    if (this.ctx || this.suspendedByPage || !this.enabled) return;
+    try {
+      this.build();
+      // Stay silent until the player touches something, as before.
+      const ctx = this.ctx as AudioContext | null;
+      if (!this.unlocked && ctx) void ctx.suspend().catch(() => undefined);
+    } catch {
+      /* Audio unsupported: stay silent. */
+    }
+  }
+
   /** Called on every qualifying user gesture until audio is running. */
   unlock(): void {
     if (this.suspendedByPage) return;

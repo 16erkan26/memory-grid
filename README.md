@@ -86,6 +86,14 @@ seviye atlamada kısa bir melodi çalar.
   adımlarını gösterir.
 - Android'de geri tuşu: oyun sırasında duraklatma ekranını açar, açık pencereyi kapatır.
 
+## v10.0.0
+
+- Mod kartı geçişleri hafifletildi: her karede yalnızca ekrandaki kartlar ve yalnızca değişen değerler
+  yazılıyor, katmanlar bir kez bulunup saklanıyor; açıklama satırı aç/kapa yerine yumuşakça soluyor.
+- Seçimin kaydı (ses, titreşim, kayıt dosyası) şerit durduktan sonra yapılıyor; hareketin karelerine düşmüyor.
+- Ses motoru ilk dokunuşta değil, açılıştan hemen sonra (sessiz) hazırlanıyor: ilk kaydırma takılmıyor.
+- Dokunuş, oyun sahnesini gereksiz yere yeniden çizdirmiyor.
+
 ## v9.0.0
 
 - Mod şeridi tarayıcı kaydırmasından ayrıldı: kartlar parmağı aynı karede izliyor, bırakınca hız

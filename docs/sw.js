@@ -1,7 +1,7 @@
 // Memory Grid service worker: makes the game installable and playable offline.
 // Pages are network-first (so updates arrive as soon as you are online) with the cached
 // copy as the offline fallback; icons and the manifest are cache-first.
-const CACHE = 'memory-grid-mxhf3iq7';
+const CACHE = 'memory-grid-mxhg7pvb';
 const CORE = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png', './icons/apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {

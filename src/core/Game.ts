@@ -256,7 +256,16 @@ export class Game {
 
     this.loop.add((dt, time) => this.frame(dt, time));
     this.loop.start();
-    for (const ev of ['pointerdown', 'keydown', 'wheel', 'touchstart']) document.addEventListener(ev, this.wake, { capture: true, passive: true });
+    // Input only restarts the loop; it does not force a redraw (a touch on a menu changes
+    // nothing on the canvas, and a full-screen redraw would cost the first frame of a swipe).
+    const wakeInput = (): void => {
+      this.idleFrames = 0;
+      if (!this.loop.isRunning && !document.hidden) {
+        this.loop.perf.reset();
+        this.loop.start();
+      }
+    };
+    for (const ev of ['pointerdown', 'keydown', 'wheel', 'touchstart']) document.addEventListener(ev, wakeInput, { capture: true, passive: true });
 
     this.shell.show();
     this.setGridVisible(false);

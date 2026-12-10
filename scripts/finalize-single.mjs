@@ -40,6 +40,8 @@ const header = `<!--
      outer edges recede; compact top so the carousel sits above the tab bar; install banner removed.
    - v9: carousel moved off native scrolling onto its own touch physics (finger-locked, spring settle,
      fading highlight); full-height shell for iPhone home-screen apps; livelier colours.
+   - v10: lighter carousel frames (layers cached, unchanged values skipped, labels fade instead of
+     toggling), choice saved just after the strip rests, audio graph built before the first touch.
    - Audio: limiter after the bus compressor, master volume, 55 Hz ambient drone with chapter layers,
      noise + sub-thump mistake, whoosh on sheets; iOS best-effort haptic thump (no Vibration API there).
    - Accessibility: full keyboard play (arrows, Enter / Space, Esc), colour-blind assist marks,

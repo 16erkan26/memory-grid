@@ -21,6 +21,18 @@ export interface HomeActions {
  * screen), today's missions and quick links. No board lives here — it only exists in play.
  * Everything shown is read from the save; empty data shows an empty state, never a number.
  */
+/** A card's look at some distance from the middle (all values as CSS strings). */
+interface Look {
+  transform: string;
+  opacity: string;
+  glow: string;
+  play: string;
+  shade: string;
+  sub: string;
+  z: string;
+  hidden: boolean;
+}
+
 export class HomePage {
   readonly el: HTMLElement;
   readonly scroller: HTMLElement;
@@ -39,6 +51,7 @@ export class HomePage {
   private mode: ModeId = 'classic';
   private cards: HTMLElement[] = [];
   private centred = -1;
+  private rendered = false;
 
   constructor(
     private readonly save: SaveManager,
@@ -134,8 +147,10 @@ export class HomePage {
   setMode(m: ModeId): void {
     const changed = m !== this.mode;
     this.mode = m;
-    this.render();
-    if (changed && !this.anim && !this.drag) this.centreSelected();
+    if (!changed || !this.rendered) return this.render();
+    // Only the strip depends on the mode: no need to rebuild the rest of the page.
+    this.renderCarouselState();
+    if (!this.anim && !this.drag) this.centreSelected();
   }
 
   get selectedMode(): ModeId {
@@ -144,6 +159,7 @@ export class HomePage {
 
   /** Rebuild every dynamic part from the save (cheap; called on enter / data change). */
   render(): void {
+    this.rendered = true;
     const save = this.save;
     const hr = new Date().getHours();
     this.greetEl.textContent = `${t(hr < 5 ? 'night' : hr < 12 ? 'morning' : hr < 18 ? 'afternoon' : 'evening')},`;
@@ -194,16 +210,23 @@ export class HomePage {
    * critically damped spring carries the finger's speed into the nearest card, so the motion
    * never stops between two cards and never jumps. The strip is endless: a card's distance is
    * taken around the ring of modes, so there are always cards on both sides.
+   *
+   * Per frame only transform and opacity are written, only for cards on stage and only when a
+   * value changed; layers are found once. (Sampling the spring into Web Animations keyframes
+   * was measured too: it cost more main-thread style work per swipe, so it is not used.)
    */
   private pos = 0;
   private pitchPx = 140;
   private frame = 0;
   private anim: { from: number; to: number; v0: number; t0: number } | null = null;
+  /** Per-card layers, found once (never queried while the strip moves). */
+  private parts: Array<{ glow: HTMLElement; play: HTMLElement; shade: HTMLElement; sub: HTMLElement }> = [];
+  /** Last value written per card and property: identical writes are skipped. */
+  private written: Array<Record<string, string>> = [];
   private drag: { id: number; x0: number; y0: number; pos0: number; live: boolean; samples: Array<[number, number]> } | null = null;
   private clickBlockUntil = 0;
-  private zCache: number[] = [];
-  private farCache: boolean[] = [];
   private wheelTimer = 0;
+  private commitTimer = 0;
 
   /** Depth stops by distance from the middle (in cards); values between stops interpolate. */
   private static readonly POS = [0, 0.8, 1.2, 1.5, 1.7]; // visual offset, in card widths
@@ -246,6 +269,13 @@ export class HomePage {
       });
       return card;
     });
+    this.parts = this.cards.map((c) => ({
+      glow: c.querySelector('.tile-glow') as HTMLElement,
+      play: c.querySelector('.tile-play') as HTMLElement,
+      shade: c.querySelector('.tile-shade') as HTMLElement,
+      sub: c.querySelector('.tile-sub') as HTMLElement,
+    }));
+    this.written = this.cards.map(() => ({}));
     this.carousel.replaceChildren(...this.cards);
     this.dots.replaceChildren(...MODE_ORDER.map(() => h('i')));
   }
@@ -279,7 +309,7 @@ export class HomePage {
       (e) => {
         if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
         e.preventDefault();
-        this.anim = null;
+        this.stopSpring();
         this.pos += e.deltaX / this.pitchPx;
         this.schedule();
         window.clearTimeout(this.wheelTimer);
@@ -288,6 +318,7 @@ export class HomePage {
       { passive: false },
     );
     window.addEventListener('resize', () => requestAnimationFrame(() => {
+      this.stopSpring();
       this.measure();
       this.place();
     }));
@@ -298,7 +329,8 @@ export class HomePage {
     if (this.drag) return;
     // Catch the strip where it is: a moving strip stops under the finger.
     const wasMoving = !!this.anim;
-    this.anim = null;
+    this.stopSpring();
+    window.clearTimeout(this.commitTimer);
     this.drag = { id: e.pointerId, x0: e.clientX, y0: e.clientY, pos0: this.pos, live: false, samples: [[e.timeStamp, e.clientX]] };
     if (wasMoving) this.clickBlockUntil = performance.now() + 600;
   };
@@ -353,10 +385,26 @@ export class HomePage {
     this.animateTo(target, v);
   };
 
+  /** Critically damped spring offset and speed at time t (ms): no overshoot past the card. */
+  private static spring(x0: number, v0: number, t: number): [number, number] {
+    const w = HomePage.OMEGA;
+    const e = Math.exp(-w * t);
+    return [(x0 + (v0 + w * x0) * t) * e, (v0 - w * (v0 + w * x0) * t) * e];
+  }
+
   /** Spring the strip to card position `to`, starting with velocity v (cards/ms). */
   private animateTo(to: number, v: number): void {
+    this.stopSpring();
     this.anim = { from: this.pos, to, v0: v, t0: performance.now() };
     this.schedule();
+  }
+
+  /** Stop a spring where it is right now (a finger caught the strip, or a jump is coming). */
+  private stopSpring(): void {
+    const a = this.anim;
+    if (!a) return;
+    this.pos = a.to + HomePage.spring(a.from - a.to, a.v0, performance.now() - a.t0)[0];
+    this.anim = null;
   }
 
   /** Move to mode index i by the shortest way round the ring. */
@@ -367,6 +415,7 @@ export class HomePage {
     this.animateTo(base + k, 0);
   }
 
+  /** One frame of motion: follow the finger, or advance the spring. */
   private schedule(): void {
     if (!this.frame) this.frame = requestAnimationFrame(this.tick);
   }
@@ -375,21 +424,20 @@ export class HomePage {
     this.frame = 0;
     const a = this.anim;
     if (a) {
-      // Critically damped spring: x(t) = (x0 + (v0 + w x0) t) e^(-w t), no overshoot.
-      const w = HomePage.OMEGA;
-      const t = Math.max(0, now - a.t0);
-      const x0 = a.from - a.to;
-      const e = Math.exp(-w * t);
-      const x = (x0 + (a.v0 + w * x0) * t) * e;
-      const vel = (a.v0 - w * (a.v0 + w * x0) * t) * e;
+      const [x, vel] = HomePage.spring(a.from - a.to, a.v0, Math.max(0, now - a.t0));
       if (Math.abs(x) < 0.0008 && Math.abs(vel) < 0.00005) {
         this.pos = a.to;
         this.anim = null;
-      } else this.pos = a.to + x;
+        this.place();
+        this.settled();
+        return;
+      }
+      this.pos = a.to + x;
+      this.place();
+      this.schedule();
+      return;
     }
     this.place();
-    if (this.anim) this.schedule();
-    else if (!this.drag) this.settled();
   };
 
   /** The strip came to rest: keep pos small and commit the choice. */
@@ -397,8 +445,13 @@ export class HomePage {
     const n = this.cards.length;
     const k = Math.round(this.pos);
     this.pos = ((k % n) + n) % n;
-    const m = MODE_ORDER[this.pos];
-    if (m && m !== this.mode) this.actions.selectMode(m);
+    // Saving the choice (sound, haptic, a save-file write) waits a moment, so it never lands
+    // on the frames of a quick follow-up swipe; a new touch postpones it to the next rest.
+    window.clearTimeout(this.commitTimer);
+    this.commitTimer = window.setTimeout(() => {
+      const m = MODE_ORDER[this.pos];
+      if (m && m !== this.mode && !this.drag && !this.anim) this.actions.selectMode(m);
+    }, 160);
   }
 
   /** Card widths and the common card height (cards are absolutely placed in the stage). */
@@ -411,65 +464,77 @@ export class HomePage {
     for (const c of this.cards) tall = Math.max(tall, c.offsetHeight);
     for (const c of this.cards) c.style.height = `${tall}px`;
     this.carousel.style.setProperty('--th', `${tall}px`);
+    for (const w of this.written) delete w.transform; // positions depend on the card width
   }
 
   /** Put the selected mode in the middle, without animation. */
   centreSelected(): void {
-    this.anim = null;
+    this.stopSpring();
     this.pos = Math.max(0, MODE_ORDER.indexOf(this.mode));
     this.place();
   }
 
-  /**
-   * Place every card from `pos`. Transform + opacity only; z-index and classes are written
-   * only when they change, so a moving strip causes no style recalculation or layout.
-   */
-  private place(): void {
+  /** Signed distance of card k from the middle around the ring, in [-n/2, n/2). */
+  private ringDist(k: number, pos: number): number {
     const n = this.cards.length;
+    return ((((k - pos) % n) + n + n / 2) % n) - n / 2;
+  }
+
+  /**
+   * How a card looks at distance d from the middle. Every state uses the same transform
+   * function list, so any two states interpolate smoothly.
+   */
+  private look(d: number): Look {
     const lerp = (tab: readonly number[], a: number): number => {
       const i = Math.min(Math.floor(a), tab.length - 2);
       return tab[i] + (tab[i + 1] - tab[i]) * Math.min(1, a - i);
     };
+    const a = Math.min(Math.abs(d), 3);
+    const sign = d < 0 ? -1 : 1;
+    const x = sign * lerp(HomePage.POS, a) * this.pitchPx;
+    return {
+      transform: `translateX(${x.toFixed(2)}px) perspective(700px) rotateY(${(sign * lerp(HomePage.TURN, a)).toFixed(2)}deg) scale(${lerp(HomePage.SCALE, a).toFixed(4)})`,
+      opacity: a <= 2 ? '1' : (3 - a).toFixed(3),
+      // The mint frame, glow and play button fade with distance instead of popping.
+      glow: Math.max(0, 1 - a * 1.6).toFixed(3),
+      play: Math.max(0, 1 - a * 2.4).toFixed(3),
+      shade: lerp(HomePage.SHADE, a).toFixed(3),
+      sub: Math.min(1, Math.max(0, (1.75 - a) / 0.5)).toFixed(3),
+      z: String(20 - Math.round(a * 4)),
+      hidden: a >= 3,
+    };
+  }
+
+  /**
+   * Place every card from `pos` with inline styles. Transform and opacity only, and each value
+   * is written only when it differs from the last one, so a moving strip touches few styles
+   * and never causes layout.
+   */
+  private place(): void {
+    const n = this.cards.length;
     let best = 0;
     let bestA = Infinity;
     for (let k = 0; k < n; k++) {
-      // Signed distance around the ring, in [-n/2, n/2).
-      const d = ((((k - this.pos) % n) + n + n / 2) % n) - n / 2;
+      const d = this.ringDist(k, this.pos);
       const a = Math.abs(d);
       if (a < bestA) {
         bestA = a;
         best = k;
       }
-      const card = this.cards[k];
-      const st = card.style;
-      if (a >= 3) {
-        if (st.opacity !== '0') {
-          st.opacity = '0';
-          st.transform = 'translateX(0) scale(0.4)';
-        }
-        continue;
-      }
-      const sign = d < 0 ? -1 : 1;
-      const x = sign * lerp(HomePage.POS, a) * this.pitchPx;
-      st.transform = `translateX(${x.toFixed(2)}px) perspective(700px) rotateY(${(sign * lerp(HomePage.TURN, a)).toFixed(2)}deg) scale(${lerp(HomePage.SCALE, a).toFixed(4)})`;
-      st.opacity = a <= 2 ? '1' : (3 - a).toFixed(3);
-      (card.lastElementChild as HTMLElement).style.opacity = lerp(HomePage.SHADE, a).toFixed(3);
-      // The mint frame, glow and play button fade with distance instead of popping.
-      const lit = Math.max(0, 1 - a * 1.6).toFixed(3);
-      (card.firstElementChild as HTMLElement).style.opacity = lit;
-      (card.querySelector('.tile-play') as HTMLElement).style.opacity = Math.max(0, 1 - a * 2.4).toFixed(3);
-      const z = 20 - Math.round(a * 4);
-      if (this.zCache[k] !== z) {
-        this.zCache[k] = z;
-        st.zIndex = String(z);
-      }
-      const far = a > 1.5;
-      if (this.farCache[k] !== far) {
-        this.farCache[k] = far;
-        card.classList.toggle('far', far);
-      }
+      const l = this.look(d);
+      const w = this.written[k];
+      const st = this.cards[k].style;
+      if (l.hidden && w.opacity === '0') continue; // off stage and already hidden
+      const pt = this.parts[k];
+      if (w.transform !== l.transform) st.transform = w.transform = l.transform;
+      if (w.opacity !== l.opacity) st.opacity = w.opacity = l.opacity;
+      if (w.z !== l.z) st.zIndex = w.z = l.z;
+      if (w.glow !== l.glow) pt.glow.style.opacity = w.glow = l.glow;
+      if (w.play !== l.play) pt.play.style.opacity = w.play = l.play;
+      if (w.shade !== l.shade) pt.shade.style.opacity = w.shade = l.shade;
+      if (w.sub !== l.sub) pt.sub.style.opacity = w.sub = l.sub;
     }
-    this.paintCentre(best);
+    if (!this.anim) this.paintCentre(best);
   }
 
   /** Per-card sub-lines and the selected state (no DOM rebuild). */
@@ -478,9 +543,10 @@ export class HomePage {
     this.cards.forEach((card, k) => {
       const m = MODE_ORDER[k];
       const run = this.save.run(m);
-      const sub = card.querySelector('.tile-sub') as HTMLElement;
-      sub.textContent =
+      const sub = this.parts[k].sub;
+      const text =
         m === 'daily' && today?.done ? t('todayDone') : run && k === this.centred ? `${t('continueRun')} · ${t('level')} ${run.level}` : tk(`modeTag_${m}`);
+      if (sub.textContent !== text) sub.textContent = text;
       card.classList.toggle('has-run', !!run);
       card.toggleAttribute('data-done', m === 'daily' && !!today?.done);
     });
