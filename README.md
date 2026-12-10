@@ -86,6 +86,15 @@ seviye atlamada kısa bir melodi çalar.
   adımlarını gösterir.
 - Android'de geri tuşu: oyun sırasında duraklatma ekranını açar, açık pencereyi kapatır.
 
+## v11.0.0
+
+- iPhone ana ekran uygulamasında alttaki siyah şerit: durum çubuğu opak yapıldı (yarı saydam durum
+  çubuğuyla iOS 26 uygulamayı bir durum çubuğu boyu kısa yerleştiriyor). v9'daki yükseklik uzatması
+  geri alındı (alt çubuğu kırpılan alana itiyordu). Etkili olması için simge ana ekrandan silinip yeniden eklenmeli.
+- Ayarlar ve diğer pencereler ekranın tepesine yapışıyordu (başlık saatin altında kalıyordu): artık
+  alttan açılıyor, alt çubuğun üstünde bitiyor; alt çubuk görünür ve dokunulabilir, sekmeye dokununca
+  pencere kapanıp o sekmeye geçiliyor.
+
 ## v10.0.0
 
 - Mod kartı geçişleri hafifletildi: her karede yalnızca ekrandaki kartlar ve yalnızca değişen değerler

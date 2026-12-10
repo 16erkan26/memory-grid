@@ -3735,18 +3735,33 @@ body {
   border-color: var(--hairline-strong);
 }
 
-/* iPhone home-screen app: the shell takes the real screen height measured in main.ts
-   (iOS can report a shorter viewport there and leave an empty band at the bottom). */
-html,
-body,
-#app {
-  height: var(--app-h, 100%);
-}
-#app {
-  bottom: auto;
-}
 /* Keep the header clear of the status-bar edge effect iOS draws under the clock. */
 .appbar {
   padding-top: calc(var(--sat) + 14px);
   min-height: calc(var(--sat) + 66px);
+}
+
+/* The glass material sets position: relative on .sheet-panel, which pinned every sheet to the
+   top of the screen (its title then sat under the status bar). Sheets are anchored again. */
+.sheet .sheet-panel {
+  position: absolute;
+}
+
+/* Menu sheets (settings, inbox, mode info) on phones end above the tab bar, and the tab bar
+   stays on top and usable: tapping a tab closes the sheet and goes there. In play the shell
+   (and its tab bar) is hidden, so the pause sheet keeps its full height. */
+.shell.active .tabbar {
+  z-index: 25;
+}
+@media (max-width: 699px), (max-height: 599px) {
+  .shell.active ~ .sheet .sheet-panel {
+    bottom: calc(var(--tabbar-h) + var(--sab));
+    max-height: calc(100% - var(--sat) - var(--tabbar-h) - var(--sab) - 16px);
+    border-radius: var(--r-xl);
+    padding-bottom: 14px;
+    transform: translate(-50%, calc(100% + var(--tabbar-h) + var(--sab) + 24px));
+  }
+  .shell.active ~ .sheet.open .sheet-panel {
+    transform: translate(-50%, 0);
+  }
 }

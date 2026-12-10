@@ -174,6 +174,14 @@ export class Game {
     this.profilePage = new ProfilePage(this.save);
     this.shell = new AppShell({ home: this.home, modes: this.modesPage, stats: this.statsPage, quests: this.questsPage, profile: this.profilePage });
     this.shell.onChange = (tab, prev) => this.onTab(tab, prev);
+    // The tab bar stays usable above an open menu sheet: a tab press closes the sheet.
+    this.shell.tabbar.addEventListener(
+      'click',
+      () => {
+        for (const sh of [this.settings.sheet, this.modeSheet.sheet, this.practiceSheet.sheet, this.inbox.sheet]) sh.hide();
+      },
+      { capture: true },
+    );
     this.hud = new GameHUD(() => this.openPause());
     this.hud.onTile = (i) => this.onTileTap(i);
     this.hud.setBoard(this.grid.cols);

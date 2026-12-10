@@ -42,6 +42,8 @@ const header = `<!--
      fading highlight); full-height shell for iPhone home-screen apps; livelier colours.
    - v10: lighter carousel frames (layers cached, unchanged values skipped, labels fade instead of
      toggling), choice saved just after the strip rests, audio graph built before the first touch.
+   - v11: opaque status bar (iOS 26 home-screen apps ended short with black-translucent); sheets
+     anchored again and ending above the tab bar, which stays usable and closes them.
    - Audio: limiter after the bus compressor, master volume, 55 Hz ambient drone with chapter layers,
      noise + sub-thump mistake, whoosh on sheets; iOS best-effort haptic thump (no Vibration API there).
    - Accessibility: full keyboard play (arrows, Enter / Space, Esc), colour-blind assist marks,

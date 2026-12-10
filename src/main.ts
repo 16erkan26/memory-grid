@@ -5,7 +5,6 @@ const host = document.getElementById('stage-host')!;
 const ui = document.getElementById('ui')!;
 const boot = document.getElementById('boot');
 
-fitViewport();
 const game = new Game();
 
 game
@@ -54,29 +53,3 @@ function setupPwa(): void {
 }
 setupPwa();
 
-/**
- * iOS home-screen apps can report a viewport shorter than the screen (a band stays empty at
- * the bottom). There the shell is sized to the screen itself; everywhere else CSS 100% is used.
- */
-function fitViewport(): void {
-  const nav = navigator as Navigator & { standalone?: boolean };
-  const ios = /iP(hone|od|ad)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  const standalone = nav.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
-  if (!ios || !standalone) return;
-  const apply = (): void => {
-    const portrait = window.matchMedia('(orientation: portrait)').matches;
-    const full = portrait ? Math.max(screen.width, screen.height) : Math.min(screen.width, screen.height);
-    const h = `${Math.max(window.innerHeight, full)}px`;
-    const root = document.documentElement.style;
-    if (root.getPropertyValue('--app-h') === h) return;
-    root.setProperty('--app-h', h);
-    window.dispatchEvent(new Event('resize')); // let the renderer and pages re-measure
-  };
-  apply();
-  const later = (): void => {
-    requestAnimationFrame(apply);
-    window.setTimeout(apply, 300);
-  };
-  window.addEventListener('resize', later);
-  window.addEventListener('orientationchange', later);
-}
