@@ -3260,11 +3260,11 @@ body {
 }
 
 .carousel {
-  --tw: clamp(118px, 34vw, 160px);
+  --tw: clamp(124px, 36vw, 170px);
   display: flex;
   gap: 0;
   align-items: center;
-  height: calc(var(--tw) * 1.5);
+  height: calc(var(--tw) * 1.42);
   margin: 0 calc(var(--pad-x-r) * -1) 0 calc(var(--pad-x) * -1);
   padding: 0 calc(50% + (var(--pad-x) + var(--pad-x-r)) / 2 - var(--tw) / 2 + 6px);
   overflow-x: auto;
@@ -3287,12 +3287,10 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 6px;
-  width: var(--tw);
-  height: calc(var(--tw) * 1.28);
-  margin: 0 -6px;
+  width: 100%;
+  height: calc(var(--tw) * 1.26);
   padding: 16px 8px 14px;
   text-align: center;
-  scroll-snap-align: center;
   border-radius: 24px;
   background: var(--surface);
   border: 1px solid var(--hairline);
@@ -3330,19 +3328,37 @@ body {
   background: var(--surface-2);
 }
 .mode-tile.sel {
-  background: linear-gradient(165deg, color-mix(in srgb, var(--accent) 34%, var(--surface)), color-mix(in srgb, var(--accent) 8%, var(--surface)) 70%);
-  border-color: color-mix(in srgb, var(--accent) 65%, transparent);
-  box-shadow: 0 10px 26px -12px var(--accent-glow);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 16%, var(--surface)), color-mix(in srgb, var(--accent) 5%, var(--bg)) 75%);
+  border: 1.5px solid color-mix(in srgb, var(--accent) 80%, transparent);
+  box-shadow:
+    0 0 18px -2px color-mix(in srgb, var(--accent) 38%, transparent),
+    inset 0 0 14px -6px color-mix(in srgb, var(--accent) 60%, transparent);
+}
+.mode-tile.sel .tile-name {
+  font-size: calc(21px * var(--fs));
 }
 .mode-tile.sel .tile-icon {
-  color: var(--text);
+  color: var(--accent);
 }
 .mode-tile.sel .tile-sub {
   color: color-mix(in srgb, var(--text) 78%, transparent);
 }
 .mode-tile.sel .tile-play {
+  width: 46px;
+  height: 46px;
   color: var(--on-accent);
   background: var(--accent);
+  box-shadow: 0 0 16px -2px var(--accent-glow);
+}
+.mode-tile:not(.sel) .tile-play {
+  visibility: hidden;
+}
+.carousel.dragging {
+  scroll-snap-type: none;
+  cursor: grabbing;
+}
+.carousel:focus-visible {
+  outline: none;
 }
 .mode-tile.has-run::before,
 .mode-row .mode-resume {
@@ -3393,11 +3409,11 @@ body {
   flex: none;
   display: grid;
   place-items: center;
-  width: 54px;
-  height: 54px;
-  border-radius: 50%;
+  align-self: stretch;
+  width: 78px;
+  padding-right: 14px;
+  border-right: 1px solid var(--hairline-strong);
   color: var(--accent);
-  background: var(--accent-soft);
 }
 .missions-body {
   flex: 1;
@@ -3689,4 +3705,61 @@ body {
   .carousel-dots i {
     transition: none;
   }
+}
+
+/* v7: reference details */
+.missions-card .xp-pill {
+  background: none;
+  border: 0;
+  padding: 0;
+  font-size: calc(13px * var(--fs));
+  color: var(--accent);
+}
+.mission-row + .mission-row {
+  padding-top: 8px;
+  border-top: 1px solid var(--hairline);
+}
+.missions-card {
+  margin-top: 14px;
+}
+.quick {
+  margin-top: 18px;
+}
+.quick-item {
+  color: var(--text);
+  font-weight: 650;
+}
+.qi-stats {
+  color: var(--accent);
+}
+.qi-star,
+.qi-trophy {
+  color: var(--gold);
+}
+.qi-gift {
+  color: #6aa8ff;
+}
+
+.mode-slot {
+  position: relative;
+  flex: none;
+  width: var(--tw);
+  margin: 0 -6px;
+  scroll-snap-align: center;
+  scroll-snap-stop: always;
+}
+.mode-tile.far .tile-sub,
+.mode-tile.far .tile-play {
+  visibility: hidden;
+}
+.mode-tile .tile-name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.quick-item span:last-child {
+  font-size: calc(11px * var(--fs));
+  white-space: nowrap;
+  letter-spacing: -0.01em;
 }

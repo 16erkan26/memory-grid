@@ -86,6 +86,13 @@ seviye atlamada kısa bir melodi çalar.
   adımlarını gösterir.
 - Android'de geri tuşu: oyun sırasında duraklatma ekranını açar, açık pencereyi kapatır.
 
+## v7.0.0
+
+- Oyun Modları şeridi 3B merkez odaklı: ortadaki kart büyük, mint çerçeveli, parlamalı ve oynat düğmeli;
+  yakın kartlar arkaya geçip dönüyor, uzak kartlar küçük ve soluk. Kaydırırken boyut sürekli değişiyor,
+  bırakınca tam bir karta oturuyor; noktalar senkron. Ok tuşları ve fareyle sürükleme destekleniyor.
+- Hızlı erişim kartları (İstatistik, Başarımlar, Yerel Rekorlar, Ödüller) Bugünün Görevleri'nin üstüne alındı.
+
 ## v6.0.0
 
 - Mod şeridi: ortadaki kart tam boy; kaydırdıkça yandaki kartlar küçülüp hafifçe dönerek kenara gidiyor.

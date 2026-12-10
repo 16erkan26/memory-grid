@@ -33,6 +33,9 @@ const header = `<!--
    - v6: cover-flow mode strip (centre card full size, neighbours shrink and turn as they slide),
      vertical page scroll works over the strip, frame loop sleeps on static screens, no SVG grain
      layers, auto quality steps down whenever frames fall below 80 % of the refresh rate.
+   - v7: centre-focused 3D mode carousel (large mint-framed centre card with play button, side cards
+     tucked behind and turned, far cards small and dim), snapping on untransformed slots, arrow keys and
+     mouse drag; quick cards (Statistics, Badges, Local Records, Rewards) above today's missions.
    - Audio: limiter after the bus compressor, master volume, 55 Hz ambient drone with chapter layers,
      noise + sub-thump mistake, whoosh on sheets; iOS best-effort haptic thump (no Vibration API there).
    - Accessibility: full keyboard play (arrows, Enter / Space, Esc), colour-blind assist marks,

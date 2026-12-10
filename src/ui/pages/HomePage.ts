@@ -45,6 +45,7 @@ export class HomePage {
   private readonly installEl: HTMLElement;
   private mode: ModeId = 'classic';
   private cards: HTMLElement[] = [];
+  private slots: HTMLElement[] = [];
   private centred = -1;
   private raf = 0;
   private settle = 0;
@@ -94,9 +95,17 @@ export class HomePage {
     this.summary = h('div', { class: 'summary' });
 
     // --- Modes -----------------------------------------------------------------------
-    this.carousel = h('div', { class: 'carousel', role: 'listbox', 'data-i18n-label': 'modes' });
+    this.carousel = h('div', { class: 'carousel', role: 'listbox', tabindex: '0', 'data-i18n-label': 'modes' });
     this.dots = h('div', { class: 'carousel-dots', 'aria-hidden': 'true' });
     this.carousel.addEventListener('scroll', this.onScroll, { passive: true });
+    this.carousel.addEventListener('keydown', (e) => {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      e.preventDefault();
+      const next = Math.max(0, Math.min(this.cards.length - 1, this.centred + (e.key === 'ArrowRight' ? 1 : -1)));
+      this.centreMode(MODE_ORDER[next]);
+      this.cards[next]?.focus({ preventScroll: true });
+    });
+    this.enableMouseDrag();
     window.addEventListener('resize', () => requestAnimationFrame(() => {
       this.measure();
       this.applyDepth();
@@ -122,10 +131,10 @@ export class HomePage {
       ['stats', 'quickStats', () => actions.goTab('stats')],
       ['star', 'quickBadges', () => actions.goTab('profile')],
       ['trophy', 'quickRecords', () => actions.goTab('stats')],
-      ['bolt', 'quickRewards', () => actions.goTab('quests')],
+      ['gift', 'quickRewards', () => actions.goTab('quests')],
     ];
     for (const [ic, key, go] of items) {
-      const b = h('button', { class: 'quick-item', type: 'button' }, h('span', { class: 'quick-icon' }, icon(ic, 22)), h('span', { 'data-i18n': key }));
+      const b = h('button', { class: 'quick-item', type: 'button' }, h('span', { class: `quick-icon qi-${ic}` }, icon(ic, 24)), h('span', { 'data-i18n': key }));
       onPress(b, go);
       quick.append(b);
     }
@@ -138,8 +147,8 @@ export class HomePage {
       player,
       this.summary,
       h('section', { class: 'section section-modes' }, modesHead, this.carousel, this.dots),
-      h('section', { class: 'section' }, missionsCard),
       h('section', { class: 'section' }, quick),
+      h('section', { class: 'section' }, missionsCard),
     );
     this.scroller = h('div', { class: 'page-scroll' }, inner);
     this.el = h('section', { class: 'page page-home', 'data-page': 'home' }, appbar, this.scroller);
@@ -234,7 +243,10 @@ export class HomePage {
       });
       return card;
     });
-    this.carousel.replaceChildren(...this.cards);
+    // Snap points live on plain slots: the cover-flow transform is on the card inside, so it
+    // can never move the snap position (transformed boxes would shift where the strip stops).
+    this.slots = this.cards.map((c) => h('div', { class: 'mode-slot' }, c));
+    this.carousel.replaceChildren(...this.slots);
     this.dots.replaceChildren(...this.cards.map(() => h('i')));
   }
 
@@ -270,9 +282,9 @@ export class HomePage {
 
   private centreMode(m: ModeId): void {
     const i = MODE_ORDER.indexOf(m);
-    const card = this.cards[i];
-    if (!card) return;
-    this.carousel.scrollTo({ left: this.targetLeft(card), behavior: 'smooth' });
+    const slot = this.slots[i];
+    if (!slot) return;
+    this.carousel.scrollTo({ left: this.targetLeft(slot), behavior: 'smooth' });
   }
 
   private targetLeft(card: HTMLElement): number {
@@ -281,18 +293,58 @@ export class HomePage {
 
   /** Put the selected card in the middle (without animation on first layout). */
   centreSelected(smooth: boolean): void {
-    const card = this.cards[MODE_ORDER.indexOf(this.mode)];
+    const card = this.slots[MODE_ORDER.indexOf(this.mode)];
     if (!card || !this.carousel.clientWidth) return;
     this.carousel.scrollTo({ left: this.targetLeft(card), behavior: smooth ? 'smooth' : 'auto' });
     if (!smooth) this.applyDepth();
+  }
+
+  /** Desktop: drag the strip with the mouse; snapping takes over on release. */
+  private enableMouseDrag(): void {
+    let x0 = 0;
+    let left0 = 0;
+    let dragging = false;
+    let moved = false;
+    this.carousel.addEventListener('pointerdown', (e) => {
+      if (e.pointerType !== 'mouse' || e.button !== 0) return;
+      dragging = true;
+      moved = false;
+      x0 = e.clientX;
+      left0 = this.carousel.scrollLeft;
+    });
+    window.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      const dx = e.clientX - x0;
+      if (!moved && Math.abs(dx) < 6) return;
+      if (!moved) this.carousel.classList.add('dragging');
+      moved = true;
+      this.carousel.scrollLeft = left0 - dx;
+    });
+    window.addEventListener('pointerup', () => {
+      if (!dragging) return;
+      dragging = false;
+      if (!moved) return;
+      this.carousel.classList.remove('dragging');
+      // Snap to the nearest card; swallow the click that ends the drag.
+      this.centreMode(MODE_ORDER[this.centred]);
+      const stop = (ev: Event): void => {
+        ev.stopPropagation();
+        ev.preventDefault();
+      };
+      this.carousel.addEventListener('click', stop, { capture: true, once: true });
+      window.setTimeout(() => this.carousel.removeEventListener('click', stop, { capture: true }), 50);
+    });
   }
 
   /** Card centres and spacing inside the strip (layout widths never change while scrolling). */
   private centres: number[] = [];
   private pitch = 1;
 
+  private tileW = 140;
+
   private measure(): void {
-    this.centres = this.cards.map((c) => c.offsetLeft + c.offsetWidth / 2);
+    this.tileW = this.slots[0]?.offsetWidth || 140;
+    this.centres = this.slots.map((c) => c.offsetLeft + c.offsetWidth / 2);
     this.pitch = this.centres.length > 1 ? this.centres[1] - this.centres[0] : 1;
   }
 
@@ -313,14 +365,18 @@ export class HomePage {
         bestA = a;
         best = k;
       }
+      // Centre = large, near = medium (tucked behind the centre), far = small at the edges.
       const near = Math.min(a, 1);
       const far = Math.max(0, a - 1);
-      const scale = 1 - 0.24 * near - 0.08 * far;
-      const turn = Math.max(-1, Math.min(1, d)) * -16;
+      const scale = 1 - 0.27 * near - 0.15 * Math.min(far, 1) - 0.08 * Math.max(0, far - 1);
+      const sign = d < 0 ? -1 : 1;
+      const pull = -sign * this.tileW * (0.14 * near + 0.36 * Math.min(far, 1) + 0.3 * Math.max(0, far - 1));
+      const turn = -sign * (22 * near + 8 * Math.min(far, 1));
       const st = this.cards[k].style;
-      st.transform = `perspective(700px) rotateY(${turn.toFixed(2)}deg) scale(${scale.toFixed(3)})`;
-      st.opacity = (1 - 0.12 * near - 0.3 * far).toFixed(3);
+      st.transform = `translateX(${pull.toFixed(1)}px) perspective(800px) rotateY(${turn.toFixed(2)}deg) scale(${scale.toFixed(3)})`;
+      st.opacity = (1 - 0.1 * near - 0.32 * Math.min(far, 1) - 0.3 * Math.max(0, far - 1)).toFixed(3);
       st.zIndex = String(10 - Math.round(a * 2));
+      this.cards[k].classList.toggle('far', a > 1.35);
     }
     this.paintCentre(best);
   }
