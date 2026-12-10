@@ -86,6 +86,14 @@ seviye atlamada kısa bir melodi çalar.
   adımlarını gösterir.
 - Android'de geri tuşu: oyun sırasında duraklatma ekranını açar, açık pencereyi kapatır.
 
+## v8.0.0
+
+- Oyun Modları şeridi yeniden kuruldu: kartlar opak ve eşit boyda; yazı kırpılması ve kartların
+  birbirinin içinden görünmesi giderildi. Şerit sonsuz döngülü (iki yanda hep kart var); yan kartların
+  dış kenarları geriye dönük. Kartlar büyüdü.
+- Üst bölüm sıkılaştırıldı: şerit ve oynat düğmesi iPhone Safari'de alt çubuğun üstünde görünüyor.
+- "Uygulama olarak yükle" kartı ve Ayarlar'daki yükleme satırı tamamen kaldırıldı (çevrimdışı çalışma sürüyor).
+
 ## v7.0.0
 
 - Oyun Modları şeridi 3B merkez odaklı: ortadaki kart büyük, mint çerçeveli, parlamalı ve oynat düğmeli;

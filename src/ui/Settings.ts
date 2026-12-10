@@ -1,7 +1,6 @@
 import { DEV_MODE } from '../core/devMode';
 import type { Quality } from '../core/Renderer';
 import type { Effect, Finish, Intensity, Lang, Settings as SettingsData, TextSize } from '../storage/SaveManager';
-import type { InstallState } from './pages/HomePage';
 import type { SoundPack } from '../audio/AudioManager';
 import { THEME_ORDER, THEMES } from '../config/themes';
 import { h, icon, onPress } from './dom';
@@ -34,7 +33,6 @@ export interface SettingsActions {
   autoReduced(): boolean;
   hapticsSupported: boolean;
   storageAvailable: boolean;
-  install(): void;
 }
 
 /**
@@ -51,7 +49,6 @@ export class SettingsPanel {
   private readonly autoNote: HTMLElement;
   private readonly resetBtn: HTMLButtonElement;
   private resetArmed = false;
-  private readonly installRow: HTMLElement;
   private devTimer = 0;
   private readonly volume: HTMLInputElement;
 
@@ -126,7 +123,6 @@ export class SettingsPanel {
       h('div', { class: 'set-label' }, h('span', { 'data-i18n': 'volume' })),
       h('div', { class: 'slider-row' }, icon('volume', 18), this.volume),
     );
-    this.installRow = h('div', { class: 'set-row', hidden: true });
     body.append(
       h('p', { class: 'set-heading', 'data-i18n': 'appearance' }),
       h(
@@ -176,7 +172,6 @@ export class SettingsPanel {
         { class: 'set-group' },
         segmented<Lang>('lang', 'language', [['tr', '@Türkçe'], ['en', '@English']], (v) => this.actions.change({ lang: v })),
         segmented<Quality>('quality', 'quality', [['auto', 'qAuto'], ['high', 'qHigh'], ['balanced', 'qBalanced'], ['low', 'qLow']], (v) => this.actions.change({ quality: v })),
-        this.installRow,
       ),
     );
 
@@ -264,18 +259,6 @@ export class SettingsPanel {
       b.setAttribute('aria-checked', String(on));
     }
     this.autoNote.hidden = !this.actions.autoReduced();
-  }
-
-  /** "Install as an app" row: a button where the browser offers it, steps on iOS. */
-  setInstallState(st: InstallState): void {
-    this.installRow.hidden = st === 'none';
-    if (st === 'none') return;
-    const label = h('div', { class: 'set-label' }, h('span', {}, t('installTitle')), h('small', {}, st === 'ios' ? t('installIos') : t('installSub')));
-    if (st === 'prompt') {
-      const b = h('button', { class: 'btn btn-primary btn-small', type: 'button' }, icon('download', 16), h('span', {}, t('installApp')));
-      onPress(b, () => this.actions.install());
-      this.installRow.replaceChildren(label, b);
-    } else this.installRow.replaceChildren(label);
   }
 
   open(): void {

@@ -14,12 +14,7 @@ export interface HomeActions {
   openSettings(): void;
   openInbox(): void;
   goTab(tab: 'modes' | 'stats' | 'quests' | 'profile'): void;
-  install(): void;
-  hideInstall(): void;
 }
-
-/** How the app can be installed here: Chrome/Edge/Android prompt, iOS share sheet, or not at all. */
-export type InstallState = 'none' | 'prompt' | 'ios';
 
 /**
  * Home: header, player progress, daily summary, the game-mode carousel (the focus of the
@@ -29,7 +24,6 @@ export type InstallState = 'none' | 'prompt' | 'ios';
 export class HomePage {
   readonly el: HTMLElement;
   readonly scroller: HTMLElement;
-  installState: InstallState = 'none';
 
   private readonly streakChip: HTMLElement;
   private readonly bellDot: HTMLElement;
@@ -42,13 +36,14 @@ export class HomePage {
   private readonly carousel: HTMLElement;
   private readonly dots: HTMLElement;
   private readonly missions: HTMLElement;
-  private readonly installEl: HTMLElement;
   private mode: ModeId = 'classic';
   private cards: HTMLElement[] = [];
   private slots: HTMLElement[] = [];
   private centred = -1;
   private raf = 0;
   private settle = 0;
+  private dragging = false;
+  private touching = false;
 
   constructor(
     private readonly save: SaveManager,
@@ -98,11 +93,19 @@ export class HomePage {
     this.carousel = h('div', { class: 'carousel', role: 'listbox', tabindex: '0', 'data-i18n-label': 'modes' });
     this.dots = h('div', { class: 'carousel-dots', 'aria-hidden': 'true' });
     this.carousel.addEventListener('scroll', this.onScroll, { passive: true });
+    // Never jump the strip under a finger: the silent re-centre waits until the touch ends.
+    this.carousel.addEventListener('touchstart', () => (this.touching = true), { passive: true });
+    const lift = (): void => {
+      this.touching = false;
+      this.onScroll();
+    };
+    this.carousel.addEventListener('touchend', lift, { passive: true });
+    this.carousel.addEventListener('touchcancel', lift, { passive: true });
     this.carousel.addEventListener('keydown', (e) => {
       if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
       e.preventDefault();
-      const next = Math.max(0, Math.min(this.cards.length - 1, this.centred + (e.key === 'ArrowRight' ? 1 : -1)));
-      this.centreMode(MODE_ORDER[next]);
+      const next = this.centred + (e.key === 'ArrowRight' ? 1 : -1);
+      this.centreCard(next);
       this.cards[next]?.focus({ preventScroll: true });
     });
     this.enableMouseDrag();
@@ -139,11 +142,9 @@ export class HomePage {
       quick.append(b);
     }
 
-    this.installEl = h('div', { class: 'install-card', hidden: true });
     const inner = h(
       'div',
       { class: 'page-inner home-inner' },
-      this.installEl,
       player,
       this.summary,
       h('section', { class: 'section section-modes' }, modesHead, this.carousel, this.dots),
@@ -187,7 +188,6 @@ export class HomePage {
     this.renderSummary();
     this.renderCarouselState();
     this.renderMissions();
-    this.renderInstall();
   }
 
   private renderSummary(): void {
@@ -212,108 +212,145 @@ export class HomePage {
   // Carousel
   // --------------------------------------------------------------------------------------
 
+  /**
+   * The strip is endless: the 12 modes are laid out three times and, once a swipe has
+   * settled, the scroll position jumps silently to the same card in the middle copy (every
+   * copy looks identical, so the jump is invisible). There is always a card on both sides.
+   */
+  private static readonly COPIES = 3;
+
   private buildCarousel(): void {
-    this.cards = MODE_ORDER.map((m) => {
-      const card = h(
-        'div',
-        { class: 'mode-tile', role: 'option', tabindex: '0', 'data-mode': m },
-        h('span', { class: 'tile-icon' }, icon(MODE_ICON[m], 38)),
-        h('span', { class: 'tile-name' }, modeName(m)),
-        h('span', { class: 'tile-sub' }),
-        h('button', { class: 'tile-play', type: 'button', 'aria-label': `${t('play')}: ${modeName(m)}` }, icon('play', 20)),
-      );
-      const playBtn = card.querySelector('.tile-play') as HTMLElement;
-      onPress(playBtn, (e) => {
-        e.stopPropagation();
-        if (this.centred !== MODE_ORDER.indexOf(m)) return this.centreMode(m);
-        this.actions.selectMode(m);
-        if (this.save.run(m)) this.actions.continueRun(m);
-        else this.actions.play(m);
-      });
-      onPress(card, () => {
-        if (this.centred !== MODE_ORDER.indexOf(m)) this.centreMode(m);
-        else this.actions.openModeInfo(m);
-      });
-      card.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          if (this.centred !== MODE_ORDER.indexOf(m)) this.centreMode(m);
+    const n = MODE_ORDER.length;
+    this.cards = [];
+    for (let c = 0; c < HomePage.COPIES; c++) {
+      MODE_ORDER.forEach((m, mi) => {
+        const k = c * n + mi;
+        const card = h(
+          'div',
+          { class: 'mode-tile', role: 'option', tabindex: c === 1 ? '0' : '-1', 'data-mode': m },
+          h('span', { class: 'tile-icon' }, icon(MODE_ICON[m], 40)),
+          // The daily mode's full name runs to three lines on a card; the strip uses its short form.
+          h('span', { class: 'tile-name' }, m === 'daily' ? t('dailyShort') : modeName(m)),
+          h('span', { class: 'tile-sub' }),
+          h('button', { class: 'tile-play', type: 'button', tabindex: c === 1 ? '0' : '-1', 'aria-label': `${t('play')}: ${modeName(m)}` }, icon('play', 22)),
+          h('span', { class: 'tile-shade', 'aria-hidden': 'true' }),
+        );
+        if (c !== 1) card.setAttribute('aria-hidden', 'true');
+        const playBtn = card.querySelector('.tile-play') as HTMLElement;
+        onPress(playBtn, (e) => {
+          e.stopPropagation();
+          if (this.centred !== k) return this.centreCard(k);
+          this.actions.selectMode(m);
+          if (this.save.run(m)) this.actions.continueRun(m);
+          else this.actions.play(m);
+        });
+        const activate = (): void => {
+          if (this.centred !== k) this.centreCard(k);
           else this.actions.openModeInfo(m);
-        }
+        };
+        onPress(card, activate);
+        card.addEventListener('keydown', (e) => {
+          if (e.target !== card || (e.key !== 'Enter' && e.key !== ' ')) return;
+          e.preventDefault();
+          activate();
+        });
+        this.cards.push(card);
       });
-      return card;
-    });
-    // Snap points live on plain slots: the cover-flow transform is on the card inside, so it
-    // can never move the snap position (transformed boxes would shift where the strip stops).
+    }
+    // Snap points live on plain slots: the depth transform is on the card inside, so it can
+    // never move the snap position (transformed boxes would shift where the strip stops).
     this.slots = this.cards.map((c) => h('div', { class: 'mode-slot' }, c));
     this.carousel.replaceChildren(...this.slots);
-    this.dots.replaceChildren(...this.cards.map(() => h('i')));
+    this.dots.replaceChildren(...MODE_ORDER.map(() => h('i')));
   }
 
   /** Per-card sub-lines and the selected state (no DOM rebuild, so scroll position is kept). */
   private renderCarouselState(): void {
     const today = this.save.daily[dayKey()];
-    MODE_ORDER.forEach((m, i) => {
-      const card = this.cards[i];
+    const n = MODE_ORDER.length;
+    this.cards.forEach((card, k) => {
+      const m = MODE_ORDER[k % n];
       const run = this.save.run(m);
       const sub = card.querySelector('.tile-sub') as HTMLElement;
       sub.textContent =
-        m === 'daily' && today?.done ? t('todayDone') : run && i === this.centred ? `${t('continueRun')} · ${t('level')} ${run.level}` : tk(`modeTag_${m}`);
+        m === 'daily' && today?.done ? t('todayDone') : run && k === this.centred ? `${t('continueRun')} · ${t('level')} ${run.level}` : tk(`modeTag_${m}`);
       card.classList.toggle('has-run', !!run);
       card.toggleAttribute('data-done', m === 'daily' && !!today?.done);
     });
-    this.paintCentre(MODE_ORDER.indexOf(this.mode));
+    this.paintCentre(this.centred >= 0 && MODE_ORDER[this.centred % n] === this.mode ? this.centred : this.homeIndex(this.mode));
   }
 
-  private paintCentre(i: number): void {
-    if (i === this.centred && this.cards[i]?.classList.contains('sel')) return;
-    this.centred = i;
-    this.cards.forEach((c, k) => {
-      const on = k === i;
-      c.classList.toggle('sel', on);
-      c.setAttribute('aria-selected', String(on));
-    });
-    Array.from(this.dots.children).forEach((d, k) => d.classList.toggle('on', k === i));
-    const sub = this.cards[i]?.querySelector('.tile-sub') as HTMLElement | undefined;
-    const m = MODE_ORDER[i];
-    const run = m ? this.save.run(m) : null;
-    if (sub && m && run) sub.textContent = `${t('continueRun')} · ${t('level')} ${run.level}`;
+  /** Index of a mode's card in the middle copy. */
+  private homeIndex(m: ModeId): number {
+    return MODE_ORDER.length + Math.max(0, MODE_ORDER.indexOf(m));
   }
 
-  private centreMode(m: ModeId): void {
-    const i = MODE_ORDER.indexOf(m);
-    const slot = this.slots[i];
+  private paintCentre(k: number): void {
+    if (k === this.centred && this.cards[k]?.classList.contains('sel')) return;
+    const n = MODE_ORDER.length;
+    const prev = this.cards[this.centred];
+    if (prev) {
+      prev.classList.remove('sel');
+      prev.setAttribute('aria-selected', 'false');
+    }
+    this.centred = k;
+    const card = this.cards[k];
+    if (!card) return;
+    card.classList.add('sel');
+    card.setAttribute('aria-selected', 'true');
+    Array.from(this.dots.children).forEach((d, i) => d.classList.toggle('on', i === k % n));
+    const m = MODE_ORDER[k % n];
+    const run = this.save.run(m);
+    const sub = card.querySelector('.tile-sub') as HTMLElement;
+    if (run) sub.textContent = `${t('continueRun')} · ${t('level')} ${run.level}`;
+  }
+
+  /** Smoothly bring card k to the middle. */
+  private centreCard(k: number): void {
+    const slot = this.slots[Math.max(0, Math.min(this.slots.length - 1, k))];
     if (!slot) return;
     this.carousel.scrollTo({ left: this.targetLeft(slot), behavior: 'smooth' });
   }
 
-  private targetLeft(card: HTMLElement): number {
-    return card.offsetLeft - (this.carousel.clientWidth - card.offsetWidth) / 2;
+  private targetLeft(slot: HTMLElement): number {
+    return slot.offsetLeft - (this.carousel.clientWidth - slot.offsetWidth) / 2;
   }
 
-  /** Put the selected card in the middle (without animation on first layout). */
+  /** Put the selected card (middle copy) in the middle, without animation. */
   centreSelected(smooth: boolean): void {
-    const card = this.slots[MODE_ORDER.indexOf(this.mode)];
-    if (!card || !this.carousel.clientWidth) return;
-    this.carousel.scrollTo({ left: this.targetLeft(card), behavior: smooth ? 'smooth' : 'auto' });
+    const slot = this.slots[this.homeIndex(this.mode)];
+    if (!slot || !this.carousel.clientWidth) return;
+    this.carousel.scrollTo({ left: this.targetLeft(slot), behavior: smooth ? 'smooth' : 'auto' });
     if (!smooth) this.applyDepth();
+  }
+
+  /** After a swipe settles in an outer copy, jump to the same card in the middle copy. */
+  private recentre(): void {
+    const n = MODE_ORDER.length;
+    const k = this.centred;
+    if (k >= n && k < 2 * n) return;
+    const to = n + (k % n);
+    const dx = (to - k) * this.pitch;
+    this.centred = -1;
+    this.cards[k]?.classList.remove('sel');
+    this.carousel.scrollLeft += dx;
+    this.applyDepth();
   }
 
   /** Desktop: drag the strip with the mouse; snapping takes over on release. */
   private enableMouseDrag(): void {
     let x0 = 0;
     let left0 = 0;
-    let dragging = false;
     let moved = false;
     this.carousel.addEventListener('pointerdown', (e) => {
       if (e.pointerType !== 'mouse' || e.button !== 0) return;
-      dragging = true;
+      this.dragging = true;
       moved = false;
       x0 = e.clientX;
       left0 = this.carousel.scrollLeft;
     });
     window.addEventListener('pointermove', (e) => {
-      if (!dragging) return;
+      if (!this.dragging) return;
       const dx = e.clientX - x0;
       if (!moved && Math.abs(dx) < 6) return;
       if (!moved) this.carousel.classList.add('dragging');
@@ -321,12 +358,12 @@ export class HomePage {
       this.carousel.scrollLeft = left0 - dx;
     });
     window.addEventListener('pointerup', () => {
-      if (!dragging) return;
-      dragging = false;
+      if (!this.dragging) return;
+      this.dragging = false;
       if (!moved) return;
       this.carousel.classList.remove('dragging');
       // Snap to the nearest card; swallow the click that ends the drag.
-      this.centreMode(MODE_ORDER[this.centred]);
+      this.centreCard(this.centred);
       const stop = (ev: Event): void => {
         ev.stopPropagation();
         ev.preventDefault();
@@ -349,34 +386,47 @@ export class HomePage {
   }
 
   /**
-   * Cover-flow depth: the card in the middle is full size; the further a card is from the
-   * middle the smaller, dimmer and more turned away it is. Transform + opacity only, written
-   * once per frame while the strip moves (no layout reads inside the loop).
+   * Depth layout, as a function of each card's distance d from the middle (in cards):
+   *   d = 0  centre: full size, flat, bright;
+   *   d = 1  near: ~80 %, turned so its outer edge recedes, tucked a little behind the centre;
+   *   d = 2  far: ~62 %, turned further, darker, peeking at the screen edge;
+   *   d > 2  fades out behind the far card.
+   * Values between the stops are interpolated, so a swipe scales cards continuously.
+   * Transform + opacity only, written once per frame while the strip moves (no layout reads).
    */
+  private static readonly POS = [0, 0.8, 1.2, 1.5]; // visual offset from the middle, in card widths
+  private static readonly SCALE = [1, 0.8, 0.64, 0.52];
+  private static readonly TURN = [0, 34, 46, 52]; // degrees
+  private static readonly SHADE = [0, 0.22, 0.5, 0.7]; // darkening layer opacity
+
   private applyDepth(): void {
     if (!this.centres.length || !this.carousel.clientWidth) this.measure();
     const mid = this.carousel.scrollLeft + this.carousel.clientWidth / 2;
+    const lerp = (t: readonly number[], a: number): number => {
+      const i = Math.min(Math.floor(a), t.length - 2);
+      return t[i] + (t[i + 1] - t[i]) * Math.min(1, a - i);
+    };
     let best = 0;
     let bestA = Infinity;
     for (let k = 0; k < this.cards.length; k++) {
       const d = (this.centres[k] - mid) / this.pitch;
-      const a = Math.min(Math.abs(d), 2.5);
+      const a = Math.min(Math.abs(d), 3);
+      if (a >= 3 && this.cards[k].style.opacity === '0') continue; // off-stage and already hidden
       if (a < bestA) {
         bestA = a;
         best = k;
       }
-      // Centre = large, near = medium (tucked behind the centre), far = small at the edges.
-      const near = Math.min(a, 1);
-      const far = Math.max(0, a - 1);
-      const scale = 1 - 0.27 * near - 0.15 * Math.min(far, 1) - 0.08 * Math.max(0, far - 1);
       const sign = d < 0 ? -1 : 1;
-      const pull = -sign * this.tileW * (0.14 * near + 0.36 * Math.min(far, 1) + 0.3 * Math.max(0, far - 1));
-      const turn = -sign * (22 * near + 8 * Math.min(far, 1));
-      const st = this.cards[k].style;
-      st.transform = `translateX(${pull.toFixed(1)}px) perspective(800px) rotateY(${turn.toFixed(2)}deg) scale(${scale.toFixed(3)})`;
-      st.opacity = (1 - 0.1 * near - 0.32 * Math.min(far, 1) - 0.3 * Math.max(0, far - 1)).toFixed(3);
-      st.zIndex = String(10 - Math.round(a * 2));
-      this.cards[k].classList.toggle('far', a > 1.35);
+      // The slot sits d card-widths away; move the card to where the depth layout wants it.
+      const shift = sign * (lerp(HomePage.POS, a) - a) * this.tileW;
+      const turn = sign * lerp(HomePage.TURN, a);
+      const card = this.cards[k];
+      const st = card.style;
+      st.transform = `translateX(${shift.toFixed(1)}px) perspective(700px) rotateY(${turn.toFixed(2)}deg) scale(${lerp(HomePage.SCALE, a).toFixed(3)})`;
+      st.opacity = a <= 2 ? '1' : a >= 3 ? '0' : (3 - a).toFixed(3);
+      st.zIndex = String(20 - Math.round(a * 4));
+      (card.lastElementChild as HTMLElement).style.opacity = lerp(HomePage.SHADE, a).toFixed(3);
+      card.classList.toggle('far', a > 1.5);
     }
     this.paintCentre(best);
   }
@@ -391,13 +441,15 @@ export class HomePage {
     // Commit the choice once the strip has stopped moving.
     window.clearTimeout(this.settle);
     this.settle = window.setTimeout(() => {
-      const m = MODE_ORDER[this.centred];
+      if (this.dragging || this.touching) return;
+      this.recentre();
+      const m = MODE_ORDER[this.centred % MODE_ORDER.length];
       if (m && m !== this.mode) this.actions.selectMode(m);
     }, 140);
   };
 
   // --------------------------------------------------------------------------------------
-  // Missions, install
+  // Missions
   // --------------------------------------------------------------------------------------
 
   private renderMissions(): void {
@@ -413,30 +465,6 @@ export class HomePage {
           h('span', { class: 'xp-pill' }, `+${def?.xp ?? 0} XP`),
         );
       }),
-    );
-  }
-
-  private renderInstall(): void {
-    const st = this.installState;
-    if (st === 'none' || this.save.settings.installHidden) {
-      this.installEl.hidden = true;
-      return;
-    }
-    const close = h('button', { class: 'icon-btn small ghost', type: 'button', 'aria-label': t('close') }, icon('close', 16));
-    onPress(close, () => this.actions.hideInstall());
-    const body =
-      st === 'prompt'
-        ? (() => {
-            const b = h('button', { class: 'btn btn-primary btn-small', type: 'button' }, icon('download', 16), h('span', {}, t('installApp')));
-            onPress(b, () => this.actions.install());
-            return b;
-          })()
-        : h('p', { class: 'install-steps' }, t('installIos'));
-    this.installEl.hidden = false;
-    this.installEl.replaceChildren(
-      h('span', { class: 'install-icon' }, icon('download', 20)),
-      h('div', { class: 'install-text' }, h('strong', {}, t('installTitle')), h('small', {}, t('installSub')), body),
-      close,
     );
   }
 

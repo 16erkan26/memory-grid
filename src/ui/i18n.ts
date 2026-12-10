@@ -226,6 +226,7 @@ const tr = {
   language: 'Dil',
   quality: 'Grafik kalitesi',
   allModes: 'Tüm Modlar',
+  dailyShort: 'Meydan Okuma',
   todayMissions: 'Bugünün Görevleri',
   dailyGoalShort: 'Günlük Hedef',
   streakShort: 'Seri',
@@ -330,7 +331,7 @@ const tr = {
   focusWeakNote: 'En çok kaçırdığın kareler daha sık gelir',
   focusWeakNoData: 'Bu ızgarada biraz oynadıktan sonra çalışır',
   startPractice: 'Antrenmanı başlat',
-  // --- settings: gameplay, accessibility, sounds, install
+  // --- settings: gameplay, accessibility, sounds
   gameplay: 'Oynanış',
   slowReplay: 'Hatadan sonra yavaş tekrar',
   slowReplayNote: 'Hata yapınca aynı sıra daha yavaş gösterilir',
@@ -343,10 +344,6 @@ const tr = {
   sound_crystal: 'Kristal',
   theme_contrast: 'Yüksek Kontrast',
   reward_grid: 'Antrenman ızgarası',
-  installTitle: 'Uygulama olarak yükle',
-  installSub: 'Ana ekrandan tam ekran açılır, internetsiz de çalışır.',
-  installApp: 'Yükle',
-  installIos: 'Safari’de Paylaş düğmesine dokun → “Ana Ekrana Ekle”.',
   tileLabel: 'Satır {r}, sütun {c}',
   // --- new badges & quests
   badge_grid_master: 'Izgara Ustası',
@@ -580,6 +577,7 @@ const en: Dict = {
   language: 'Language',
   quality: 'Graphics quality',
   allModes: 'All Modes',
+  dailyShort: 'Daily Challenge',
   todayMissions: "Today's Missions",
   dailyGoalShort: 'Daily Goal',
   streakShort: 'Streak',
@@ -684,7 +682,7 @@ const en: Dict = {
   focusWeakNote: 'The tiles you miss most come up more often',
   focusWeakNoData: 'Works after you have played a little on this board',
   startPractice: 'Start practice',
-  // --- settings: gameplay, accessibility, sounds, install
+  // --- settings: gameplay, accessibility, sounds
   gameplay: 'Gameplay',
   slowReplay: 'Slow replay after a mistake',
   slowReplayNote: 'After a mistake the same sequence is shown more slowly',
@@ -697,10 +695,6 @@ const en: Dict = {
   sound_crystal: 'Crystal',
   theme_contrast: 'High Contrast',
   reward_grid: 'Practice board',
-  installTitle: 'Install as an app',
-  installSub: 'Opens full screen from your home screen and works offline.',
-  installApp: 'Install',
-  installIos: 'In Safari tap the Share button → “Add to Home Screen”.',
   tileLabel: 'Row {r}, column {c}',
   // --- new badges & quests
   badge_grid_master: 'Grid Master',

@@ -28,10 +28,11 @@ game
 if (import.meta.env.DEV) (window as unknown as { __game: Game }).__game = game;
 
 /**
- * Installable app (Chrome / Edge / Android "Install", iOS "Add to Home Screen") and
- * offline play. Only over http(s): a file opened by double-click has no origin to install.
+ * Offline play (service worker + manifest). The app shows no install banner of its own and
+ * stops the browser from showing one. Only over http(s): a file opened directly has no origin.
  */
 function setupPwa(): void {
+  window.addEventListener('beforeinstallprompt', (e) => e.preventDefault());
   if (!/^https?:$/.test(location.protocol)) return;
   const link = (rel: string, href: string): void => {
     const l = document.createElement('link');

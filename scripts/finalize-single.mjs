@@ -36,6 +36,8 @@ const header = `<!--
    - v7: centre-focused 3D mode carousel (large mint-framed centre card with play button, side cards
      tucked behind and turned, far cards small and dim), snapping on untransformed slots, arrow keys and
      mouse drag; quick cards (Statistics, Badges, Local Records, Rewards) above today's missions.
+   - v8: carousel rebuilt: opaque equal-height cards (no clipped or overlapping text), endless loop,
+     outer edges recede; compact top so the carousel sits above the tab bar; install banner removed.
    - Audio: limiter after the bus compressor, master volume, 55 Hz ambient drone with chapter layers,
      noise + sub-thump mistake, whoosh on sheets; iOS best-effort haptic thump (no Vibration API there).
    - Accessibility: full keyboard play (arrows, Enter / Space, Esc), colour-blind assist marks,

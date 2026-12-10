@@ -18,7 +18,6 @@ import { applyThemeCss, THEMES } from '../config/themes';
 import { levelConfig, MODES, type LevelConfig, type ModeId, type PracticeConfig } from '../config/modes';
 import { afterRun, levelFromXp, startup, type ProgressEvent } from '../progress/Progression';
 import { PracticeSheet } from '../ui/PracticeSheet';
-import { InstallManager } from './InstallManager';
 import { AppShell, type TabId } from '../ui/AppShell';
 import { HomePage } from '../ui/pages/HomePage';
 import { ModesPage } from '../ui/pages/ModesPage';
@@ -71,7 +70,6 @@ export class Game {
   settings!: SettingsPanel;
   modeSheet!: ModeSheet;
   practiceSheet!: PracticeSheet;
-  readonly installer = new InstallManager();
   inbox!: InboxSheet;
   toasts!: Toasts;
   pause!: Sheet;
@@ -143,13 +141,6 @@ export class Game {
       continueRun: (m) => this.continueRun(m),
       selectMode: (m) => this.selectMode(m),
       openModeInfo: (m) => this.openModeInfo(m),
-      install: () => {
-        void this.installer.prompt().then(() => this.refreshInstall());
-      },
-      hideInstall: () => {
-        this.applySettings({ installHidden: true });
-        this.home.render();
-      },
       openSettings: () => this.openSettings(),
       openInbox: () => {
         this.audio.uiTap();
@@ -203,9 +194,6 @@ export class Game {
       autoReduced: () => this.autoReduced,
       hapticsSupported: this.haptics.isSupported,
       storageAvailable: this.save.storageAvailable,
-      install: () => {
-        void this.installer.prompt().then(() => this.refreshInstall());
-      },
     });
     this.modeSheet = new ModeSheet(this.save, (m) => {
       this.selectMode(m);
@@ -259,8 +247,6 @@ export class Game {
     this.hud.assist = st.assist;
     this.applyQuality();
     document.documentElement.classList.toggle('text-large', st.textSize === 'large');
-    this.installer.onChange = () => this.refreshInstall();
-    this.refreshInstall();
 
     // --- Layout & lifecycle --------------------------------------------------------
     this.installLifecycle();
@@ -442,12 +428,6 @@ export class Game {
         gsap.delayedCall(ring * 0.07, () => TileAnimations.shimmer(tile, 0, 0.3, 0.45));
       });
     }
-  }
-
-  private refreshInstall(): void {
-    this.home.installState = this.installer.state;
-    this.settings.setInstallState(this.installer.state);
-    if (this.screen === 'menu') this.home.render();
   }
 
   /** Menu screens: a soft glow from the top-right corner, like the reference artwork. */
